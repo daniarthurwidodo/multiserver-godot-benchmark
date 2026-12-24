@@ -1,0 +1,5 @@
+*
+!protocol/constants.json
+!protocol/vectors/packets.json
+!servers/node
+servers/node/node_modules

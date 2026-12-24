@@ -1,10 +1,11 @@
-import { useState } from "react";
 import { ExclusionNotice } from "../components/ExclusionNotice";
 import { FilterBar } from "../components/FilterBar";
 import { LanguageLineChart } from "../components/LanguageLineChart";
+import { LogScaleToggle } from "../components/LogScaleToggle";
 import { DevBanner, EmptyNotice } from "../components/Notices";
 import type { Run } from "../data/types";
 import type { FilterState } from "../hooks/useFilters";
+import { useLogScale } from "../hooks/useLogScale";
 import { useCompareModel } from "../hooks/useViewModels";
 import type { Filters } from "../logic/runs";
 import type { CompareMetricKey } from "../logic/series";
@@ -20,14 +21,7 @@ interface CompareViewProps {
 
 export function CompareView({ runs, filters, filterState }: CompareViewProps) {
   const model = useCompareModel(runs, filters);
-  const [isLogScale, setIsLogScale] = useState(false);
-
-  const logToggle = (
-    <label className="checkbox-label">
-      <input type="checkbox" checked={isLogScale} onChange={(event) => setIsLogScale(event.target.checked)} />
-      Log scale
-    </label>
-  );
+  const logScale = useLogScale();
 
   return (
     <section aria-labelledby="compare-title">
@@ -48,8 +42,8 @@ export function CompareView({ runs, filters, filterState }: CompareViewProps) {
               rows={rows}
               languages={model.languages}
               limitMs={isLatency ? model.rttLimitMs : null}
-              isLogScale={isLatency && isLogScale}
-              controls={isLatency ? logToggle : undefined}
+              isLogScale={isLatency && logScale.isLogScale}
+              controls={isLatency ? <LogScaleToggle {...logScale} /> : undefined}
             />
           );
         })

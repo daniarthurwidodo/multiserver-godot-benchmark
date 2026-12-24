@@ -22,9 +22,13 @@ function BuildRowView({ row }: { row: BuildRow }) {
           <td className="num">{formatMib(latest.image_bytes)}</td>
           <td>{latest.built_at}</td>
           <td>
-            <span className="badge-list">
-              <ReasonBadges reasons={row.flags} />
-            </span>
+            {row.flags.length === 0 ? (
+              "none"
+            ) : (
+              <span className="badge-list">
+                <ReasonBadges reasons={row.flags} />
+              </span>
+            )}
           </td>
           <td className="num">{row.buildCount}</td>
         </>

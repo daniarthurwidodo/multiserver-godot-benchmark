@@ -531,8 +531,8 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 | T2.4 | E2E tests for the room scenario | Test writer | Done | 8 tests; they run for any language through `E2E_IMAGE` |
 | T2.5 | Room scenario files | Orchestrator | Done | `scenarios/room-ws.json`, `scenarios/room-ws-smoke.json` |
 | T2.6 | Go passes the room E2E tests and a smoke run | Orchestrator | Done | `make check` and `make e2e` pass; room smoke run on Docker Desktop: 100 clients pass on 1 vCPU, 200 fail (the server CPU is at 100%) |
-| T2.7 | Echo and room servers in Java, Node.js, Rust, C#, Lua and Python | Language developers (6 in parallel) | In progress | |
-| T2.10 | Build time and image size (AC23): `bench build`, `builds` table, export, dashboard table | Load generator and frontend developers | In progress | Build time = wall time of a clean `docker build --no-cache`. Size = image size from `docker image inspect`. Measure on an idle machine, one language at a time. |
+| T2.7 | Echo and room servers in Java, Node.js, Rust, C#, Lua and Python | Language developers (6 in parallel) | Done | All six pass their unit tests in Docker and the full E2E suite (echo and room) against their image. The orchestrator re-ran the E2E suite for all seven images. |
+| T2.10 | Build time and image size (AC23): `bench build`, `builds` table, export, dashboard table | Load generator and frontend developers | In progress (code done; measurements pending) | Build time = wall time of a clean `docker build --no-cache`. Size = image size from `docker image inspect`. Measure on an idle machine, one language at a time. |
 | T2.9 | Multi-process mode for Node.js, Lua and Python on 4 vCPU (and report merge of the process metrics files) | Orchestrator, then 3 language developers | In progress | SPEC section 6 "Several processes" and the report merge (`loadgen/report/merge.go`, tested) are done. The launchers in the three servers start after the single-process servers pass E2E. |
 | T2.8 | Baseline runs, 1 vCPU and 4 vCPU, seven languages | Orchestrator | To do | One run at a time. A Mac gives dev-only numbers. |
 
@@ -550,13 +550,13 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 
 | Language | M1 echo | M2 echo and room | M3 fighting | M4 racing | M5 battle royale |
 | --- | --- | --- | --- | --- | --- |
-| Go (reference) | Done (room broadcast: To do) | To do | To do | To do | To do |
-| Java | - | To do | To do | To do | To do |
-| Node.js | - | To do | To do | To do | To do |
-| Rust | - | To do | To do | To do | To do |
-| C# | - | To do | To do | To do | To do |
-| Lua | - | To do | To do | To do | To do |
-| Python | - | To do | To do | To do | To do |
+| Go (reference) | Done | Done; E2E pass | To do | To do | To do |
+| Java | - | Built; E2E pass | To do | To do | To do |
+| Node.js | - | Built; E2E pass (one process) | To do | To do | To do |
+| Rust | - | Built; E2E pass | To do | To do | To do |
+| C# | - | Built; E2E pass | To do | To do | To do |
+| Lua | - | Built; E2E pass (one process) | To do | To do | To do |
+| Python | - | Built; E2E pass (one process) | To do | To do | To do |
 
 ### Acceptance criteria status
 
@@ -564,9 +564,9 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 
 | ID | Status | Languages | Note |
 | --- | --- | --- | --- |
-| AC1 | Partly done | 1 of 7 | Go passes the 23 vectors |
+| AC1 | Done | 7 of 7 | Each server passes the 23 vectors in its unit tests |
 | AC2 | To do | 0 of 7 | M4 and M5 |
-| AC3 | Partly done | 1 of 7 | Go passes the fuzz test |
+| AC3 | Done | 7 of 7 | Each server passes the 100,000-packet fuzz E2E test (UDP and WebSocket) |
 | AC4 | To do | 0 of 7 | M3 |
 | AC5 | To do | 0 of 7 | M3 to M5 |
 | AC6 | Done | 1 of 7 | `make bench` makes raw data and a report |
@@ -576,11 +576,11 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 | AC14 | To do | 0 of 7 | M3 |
 | AC15 | To do | 0 of 7 | M2 (the report shows peak memory now; idle and per-client memory are missing) |
 | AC16, AC17 | To do | 0 of 7 | M6 |
-| AC18 | Partly done | 1 of 7 | Go passes the E2E tests in Docker |
+| AC18 | Done | 7 of 7 | All seven pass the E2E tests (echo and room) in Docker |
 | AC19, AC20 | To do | - | From M3 |
-| AC21 | Partly done | 1 of 7 | Go boundary check passes |
+| AC21 | Done | 7 of 7 | Each language has a boundary test with the Go table |
 | AC22 | To do | - | When racing and battle royale exist |
-| AC23 | To do | 0 of 7 | T2.10 |
+| AC23 | Partly done | 0 of 7 | `make build-stats` and the dashboard table exist (tested with a fake engine). No real build is measured yet: run it on an idle machine after the servers exist. |
 
 ## Findings
 
@@ -653,6 +653,27 @@ A reviewer subagent read all the M1 code. A finding is closed only after a check
 | GdUnit4 | Not tested. The newest release (6.2.3) does not state that it supports Godot 4.8. Run its tests on 4.8 before use. |
 
 Conclusion: use the non-mono Godot 4.8 for the editor, import and export tasks. The mono build cannot export Godot 4 to the web.
+
+### M2 findings
+
+Found while the six language servers were built and checked. "Accepted" means that the difference does not change the benchmark.
+
+| Area | Finding | Status |
+| --- | --- | --- |
+| SPEC | The SPEC said that a WebSocket frame above 1,200 bytes and a text frame close the connection. The Go reference and the E2E tests do the other thing. | Closed (the SPEC now matches the reference: 1,201 bytes is an invalid packet; a frame above 1,201 bytes closes; a text frame counts one error and keeps the connection) |
+| Go | The session key is `ip:port` for UDP and WebSocket. A UDP client and a WebSocket client with the same numbers would share a session. Found by the Lua developer; the other languages key by transport too. | Open (low risk: fix the Go key) |
+| Parity | An oversize WebSocket frame closes the connection. Go counts no error. C# and Lua count one error. | Open (decide one rule; no effect on the benchmark) |
+| Parity | Rust closes the connection for a path other than `/ws` and `/healthz`. Go answers 404. | Accepted |
+| Parity | `heap_bytes` and the GC fields are 0 in Rust, Lua (no pause data) and Python (`heap_bytes`). | Accepted: the dashboard shows GC pauses only for languages with a GC that reports them |
+| Node.js | `ws` runs without the optional `bufferutil` and `utf-8-validate`. | Accepted: every server uses its library as shipped; record it with the results |
+| C# | The default GC mode follows the CPU count: workstation GC on 1 vCPU, server GC on 2 vCPU or more. The 1 vCPU and 4 vCPU runs use different modes. | Open: decide whether to pin the mode; record it with the results |
+| Network | Docker Desktop caps the UDP receive buffer at 416 KiB (`net.core.rmem_max`). The servers ask for 4 MiB. | Open: set `rmem_max` on the Linux test machine |
+| Images | The Go and Python images run as root, because a non-root user cannot write to the bind-mounted `/metrics` folder on Linux. | Accepted |
+| Lua | Debian LuaJIT on x86-64 has a heap limit of about 2 GB. | Open: build LuaJIT with GC64 if the 200,000-session target needs it |
+| Modules | The PRD named Gradle subprojects with ArchUnit (Java), a Cargo workspace (Rust) and one project for each module (C#). Each developer used one project with packages and a boundary test that reads the source. The rule table is the same as in Go. | Accepted |
+| Tests | Two E2E runs of the Rust image failed once with "server not ready after 20s" while other builds ran. Four later runs passed. | Open: watch for it; raise the harness wait if it comes back on an idle machine |
+| Scale | Go room broadcast on 1 vCPU holds 100 clients. At 200 clients the server CPU is 100% and the p99 is above the limit (Docker Desktop on a Mac). | Result, not a defect |
+| 4 vCPU | Node.js, Lua and Python need several processes on 4 vCPU. | In progress (T2.9) |
 
 ### Observations from the first runs (Mac, Docker Desktop)
 

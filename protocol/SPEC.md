@@ -157,7 +157,7 @@ Every server (all languages) follows these rules. The Go server is the reference
 ### Network
 
 - UDP: one socket. One datagram is one packet. The remote address (IP and port) identifies the session.
-- WebSocket: path `/ws`, binary frames only, one packet in one frame. A frame above 1,200 bytes closes the connection. A text frame closes the connection. Each connection is one session.
+- WebSocket: path `/ws`, binary frames only, one packet in one frame. A frame of exactly 1,201 bytes is an invalid packet (too long): the server counts one error and keeps the connection. A frame above 1,201 bytes closes the connection. A text frame is an invalid packet: the server counts one error and keeps the connection. Each connection is one session.
 - HTTP `GET /healthz` on the WebSocket port answers 200 when the server is ready.
 - All packet rules of section 1 apply. A rejected packet makes no reply.
 

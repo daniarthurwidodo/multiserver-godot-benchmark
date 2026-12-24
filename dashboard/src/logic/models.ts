@@ -4,6 +4,7 @@ import {
   countExclusions,
   filterCapacityRuns,
   hasDevelopmentRun,
+  isDevelopmentRun,
   isStabilityRun,
   selectComparedRuns,
   type Filters,
@@ -82,6 +83,7 @@ export interface RunModel {
   hasTimeline: boolean;
   memoryStability: MemoryStability | null;
   isStability: boolean;
+  showDevBanner: boolean;
 }
 
 export function buildRunModel(run: Run): RunModel {
@@ -90,5 +92,6 @@ export function buildRunModel(run: Run): RunModel {
     hasTimeline: run.timeline.length > 0,
     memoryStability: checkMemoryStability(run),
     isStability: isStabilityRun(run),
+    showDevBanner: isDevelopmentRun(run),
   };
 }

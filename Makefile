@@ -44,7 +44,7 @@ SERVER ?= go
 SERVERS_WITH_DOCKERFILE := $(patsubst servers/%/Dockerfile,%,$(wildcard servers/*/Dockerfile))
 
 build-stats: build
-	./bin/bench build -engine $(ENGINE) $(SERVER)
+	./bin/bench build $(SERVER) -engine $(ENGINE)
 
 build-stats-all: build
-	for server in $(SERVERS_WITH_DOCKERFILE); do ./bin/bench build -engine $(ENGINE) $$server || exit 1; done
+	for server in $(SERVERS_WITH_DOCKERFILE); do ./bin/bench build $$server -engine $(ENGINE) || exit 1; done

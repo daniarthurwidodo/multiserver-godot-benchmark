@@ -72,6 +72,7 @@ For a new language: write logs in the same JSON format with the same field names
 - All servers use the same protocol, constants and simulation rules. Change `protocol/` first, then every server.
 - Keep the module boundaries: `session` uses `transport`; `matchmaking` uses `session` and `match`; `games` uses `match`; only `app` uses all modules. Other languages use the same module names.
 - A new game changes only `games/` and `app/` (AC22).
+- Dashboard code uses function components and custom hooks only. State and side effects live in `hooks/`. Pure functions live in `logic/`. Components and views hold markup only. No class components.
 - Use release builds. Never use a debug build for a benchmark.
 - Write documentation in Simplified Technical English: short sentences, active voice, one term for one thing.
 - Never commit, push or write a commit message. The user does this.
