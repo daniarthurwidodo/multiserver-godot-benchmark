@@ -1,0 +1,131 @@
+import { SCENARIOS, TIMELINE_SOURCES, TRANSPORTS, type RunsFile } from "./types";
+
+export class DataValidationError extends Error {}
+
+type Check = (value: unknown, path: string) => void;
+
+const ROOT_PATH = "runs.json";
+
+function describe(value: unknown): string {
+  if (value === undefined) return "a missing value";
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "an array";
+  return `${typeof value} ${JSON.stringify(value)}`;
+}
+
+function reject(path: string, expected: string, value: unknown): never {
+  const location = path === "" ? "the file" : path;
+  throw new DataValidationError(`Invalid ${ROOT_PATH}: ${location} must be ${expected}, got ${describe(value)}`);
+}
+
+const childPath = (path: string, key: string): string => (path === "" ? key : `${path}.${key}`);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const text: Check = (value, path) => {
+  if (typeof value !== "string") reject(path, "a string", value);
+};
+
+const finiteNumber: Check = (value, path) => {
+  if (typeof value !== "number" || !Number.isFinite(value)) reject(path, "a finite number", value);
+};
+
+const flag: Check = (value, path) => {
+  if (typeof value !== "boolean") reject(path, "true or false", value);
+};
+
+const isoDate: Check = (value, path) => {
+  if (typeof value !== "string" || Number.isNaN(Date.parse(value))) reject(path, "an ISO date string", value);
+};
+
+const oneOf =
+  (allowed: readonly string[]): Check =>
+  (value, path) => {
+    if (typeof value !== "string" || !allowed.includes(value)) reject(path, `one of ${allowed.join(", ")}`, value);
+  };
+
+const arrayOf =
+  (checkItem: Check): Check =>
+  (value, path) => {
+    if (!Array.isArray(value)) reject(path, "an array", value);
+    (value as unknown[]).forEach((item, index) => checkItem(item, `${path}[${index}]`));
+  };
+
+const objectOf =
+  (shape: Record<string, Check>): Check =>
+  (value, path) => {
+    if (!isRecord(value)) reject(path, "an object", value);
+    for (const [key, checkField] of Object.entries(shape)) {
+      checkField((value as Record<string, unknown>)[key], childPath(path, key));
+    }
+  };
+
+const hostCheck = objectOf({ os: text, arch: text, cpu_count: finiteNumber });
+const limitsCheck = objectOf({ rtt_p99_us: finiteNumber, error_rate: finiteNumber });
+
+const stepCheck = objectOf({
+  step: finiteNumber,
+  clients: finiteNumber,
+  seconds: finiteNumber,
+  rtt_p50_us: finiteNumber,
+  rtt_p95_us: finiteNumber,
+  rtt_p99_us: finiteNumber,
+  rtt_max_us: finiteNumber,
+  packets_out: finiteNumber,
+  packets_in: finiteNumber,
+  loss_rate: finiteNumber,
+  errors: finiteNumber,
+  disconnects: finiteNumber,
+  loadgen_cpu_percent: finiteNumber,
+  server_cpu_percent: finiteNumber,
+  server_mem_peak_bytes: finiteNumber,
+  server_gc_pause_max_us: finiteNumber,
+  passed: flag,
+  fail_reasons: text,
+});
+
+const timelinePointCheck = objectOf({
+  ts_ms: finiteNumber,
+  source: oneOf(TIMELINE_SOURCES),
+  step: finiteNumber,
+  clients: finiteNumber,
+  interval_ms: finiteNumber,
+  packets_in: finiteNumber,
+  packets_out: finiteNumber,
+  errors: finiteNumber,
+  cpu_usec: finiteNumber,
+  mem_bytes: finiteNumber,
+  rtt_p99_us: finiteNumber,
+});
+
+const runCheck = objectOf({
+  run_name: text,
+  started_at: isoDate,
+  lang: text,
+  scenario: oneOf(SCENARIOS),
+  transport: oneOf(TRANSPORTS),
+  vcpu: finiteNumber,
+  commit: text,
+  dirty: flag,
+  valid: flag,
+  limit_found: flag,
+  capacity_clients: finiteNumber,
+  host: hostCheck,
+  server_command: arrayOf(text),
+  limits: limitsCheck,
+  steps: arrayOf(stepCheck),
+  timeline: arrayOf(timelinePointCheck),
+});
+
+const runsFileCheck = objectOf({
+  generated_at: isoDate,
+  sample: flag,
+  runs: arrayOf(runCheck),
+});
+
+export function validateRunsFile(input: unknown): RunsFile {
+  runsFileCheck(input, "");
+  // The checks above prove the shape of every field.
+  return input as RunsFile;
+}

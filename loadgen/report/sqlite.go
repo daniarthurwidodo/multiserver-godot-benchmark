@@ -1,0 +1,118 @@
+package report
+
+import (
+	"database/sql"
+	_ "embed"
+	"encoding/json"
+	"strings"
+
+	"mpbench/protocol/metrics"
+
+	_ "modernc.org/sqlite"
+)
+
+//go:embed schema.sql
+var schemaSQL string
+
+// SaveSQLite stores a run in the report database. It replaces an earlier copy of the same run.
+func SaveSQLite(dbPath string, run *Run) error {
+	database, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+	if _, err := database.Exec(schemaSQL); err != nil {
+		return err
+	}
+	transaction, err := database.Begin()
+	if err != nil {
+		return err
+	}
+	defer transaction.Rollback()
+	if err := deleteRun(transaction, run.Env.RunID); err != nil {
+		return err
+	}
+	runID, err := insertRun(transaction, run)
+	if err != nil {
+		return err
+	}
+	if err := insertSteps(transaction, runID, run.Steps); err != nil {
+		return err
+	}
+	if err := insertLines(transaction, runID, run); err != nil {
+		return err
+	}
+	return transaction.Commit()
+}
+
+func deleteRun(transaction *sql.Tx, runName string) error {
+	if _, err := transaction.Exec(
+		"DELETE FROM steps WHERE run_id IN (SELECT id FROM runs WHERE run_name = ?)", runName); err != nil {
+		return err
+	}
+	if _, err := transaction.Exec(
+		"DELETE FROM metric_lines WHERE run_id IN (SELECT id FROM runs WHERE run_name = ?)", runName); err != nil {
+		return err
+	}
+	_, err := transaction.Exec("DELETE FROM runs WHERE run_name = ?", runName)
+	return err
+}
+
+func insertRun(transaction *sql.Tx, run *Run) (int64, error) {
+	configJSON, err := json.Marshal(run.Config)
+	if err != nil {
+		return 0, err
+	}
+	envJSON, err := json.Marshal(run.Env)
+	if err != nil {
+		return 0, err
+	}
+	result, err := transaction.Exec(
+		`INSERT INTO runs (run_name, started_at, lang, scenario, transport, commit_hash, is_dirty, is_valid,
+		  has_limit, capacity_clients, config_json, env_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		run.Env.RunID, run.Env.StartedAt, run.Config.Lang, run.Config.Scenario, run.Config.Transport,
+		run.Env.Commit, run.Env.Dirty, run.Valid, run.LimitFound, run.CapacityClients, string(configJSON), string(envJSON))
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
+}
+
+func insertSteps(transaction *sql.Tx, runID int64, steps []StepSummary) error {
+	for _, step := range steps {
+		_, err := transaction.Exec(
+			`INSERT INTO steps (run_id, step, clients, seconds, rtt_p50_us, rtt_p95_us, rtt_p99_us, rtt_max_us,
+			  packets_out, packets_in, loss_rate, errors, disconnects, loadgen_cpu_percent, server_cpu_percent,
+			  server_mem_peak_bytes, server_gc_pause_max_us, is_passed, fail_reasons)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			runID, step.Step, step.Clients, step.Seconds, step.RTTP50Us, step.RTTP95Us, step.RTTP99Us, step.RTTMaxUs,
+			step.PacketsOut, step.PacketsIn, step.LossRate, step.Errors, step.Disconnect, step.LoadgenCPU,
+			step.Server.CPUPercent, step.Server.MemPeakBytes, step.Server.GCPauseMaxUs, step.Passed,
+			strings.Join(step.Reasons, "; "))
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func insertLines(transaction *sql.Tx, runID int64, run *Run) error {
+	statement, err := transaction.Prepare(
+		"INSERT INTO metric_lines (run_id, source, ts_ms, step, line_json) VALUES (?, ?, ?, ?, ?)")
+	if err != nil {
+		return err
+	}
+	defer statement.Close()
+	for _, lines := range [][]metrics.Line{run.LoadLines, run.ServerLines} {
+		for _, line := range lines {
+			encoded, err := json.Marshal(line)
+			if err != nil {
+				return err
+			}
+			if _, err := statement.Exec(runID, line.Source, line.TsMs, line.Step, string(encoded)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

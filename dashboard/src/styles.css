@@ -1,0 +1,95 @@
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --surface: #f5f6f8;
+  --text: #1b1f24;
+  --muted: #5b6470;
+  --border: #c9ced6;
+  --accent: #0b5cad;
+  --danger: #b3261e;
+  --warning-bg: #fff4d6;
+  --warning-text: #5c4300;
+  --ok: #1b6e3c;
+  --warn: #8a5a00;
+  --bad: #b3261e;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171b;
+    --surface: #1d2127;
+    --text: #e6e9ed;
+    --muted: #9ba5b1;
+    --border: #3a414b;
+    --accent: #6cb4ff;
+    --danger: #ff8a80;
+    --warning-bg: #3d3000;
+    --warning-text: #ffe08a;
+    --ok: #7bd99b;
+    --warn: #ffcf70;
+    --bad: #ff8a80;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.skip-link { position: absolute; left: -999px; }
+.skip-link:focus { left: 8px; top: 8px; background: var(--bg); padding: 4px 8px; z-index: 10; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.app-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 24px; padding: 12px 24px; border-bottom: 1px solid var(--border); }
+.app-header h1 { margin: 0; font-size: 1.25rem; }
+nav { display: flex; gap: 16px; }
+nav a[aria-current="page"] { font-weight: 700; text-decoration: none; border-bottom: 3px solid var(--accent); }
+
+main { padding: 16px 24px; max-width: 1200px; margin: 0 auto; }
+main:focus { outline: none; }
+footer { padding: 16px 24px; color: var(--muted); border-top: 1px solid var(--border); font-size: 0.875rem; }
+
+.banner { margin: 0; padding: 8px 24px; font-weight: 700; }
+main .banner { margin: 8px 0; padding: 8px 12px; border-radius: 4px; }
+.banner-warning, .banner-sample { background: var(--warning-bg); color: var(--warning-text); }
+
+.notice { padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+.notice-error { border-color: var(--danger); }
+.notice pre { white-space: pre-wrap; margin: 4px 0 0; }
+
+.filter-bar { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; margin: 12px 0; }
+.filter-bar label { display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; }
+.filter-bar .checkbox-label, figcaption .checkbox-label { flex-direction: row; align-items: center; gap: 6px; }
+select { padding: 4px 8px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 4px; font: inherit; }
+
+.table-scroll { overflow-x: auto; margin: 16px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.875rem; }
+caption { text-align: left; font-weight: 700; padding-bottom: 6px; }
+th, td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+thead th { background: var(--surface); position: sticky; top: 0; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.row-fail { background: var(--surface); }
+.swatch { display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 2px; }
+
+.badge-list { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.badge { display: inline-block; padding: 0 8px; border: 1px solid currentColor; border-radius: 10px; font-size: 0.8125rem; white-space: nowrap; }
+.badge-ok { color: var(--ok); }
+.badge-warn { color: var(--warn); }
+.badge-bad { color: var(--bad); }
+
+.run-header h2 { margin: 8px 0; word-break: break-all; }
+.run-header dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; }
+.run-header dt { color: var(--muted); }
+.run-header dd { margin: 0; }
+
+.chart-frame { margin: 16px 0; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+.chart-frame figcaption { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 8px; }
+.chart-box { height: 320px; }
+.recharts-text, .recharts-legend-item-text { fill: var(--text); }
+.recharts-cartesian-axis-tick-value { fill: var(--muted); }
+.recharts-cartesian-grid line { stroke: var(--border); }
+.recharts-tooltip-wrapper .recharts-default-tooltip { background: var(--bg) !important; border-color: var(--border) !important; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

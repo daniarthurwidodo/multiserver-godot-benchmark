@@ -1,0 +1,250 @@
+package report
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"mpbench/loadgen/scenario"
+	"mpbench/protocol/metrics"
+)
+
+const (
+	cpusFlag       = "--cpus"
+	cpusetFlag     = "--cpuset-cpus"
+	exportDirMode  = 0o755
+	quantileP99Raw = 0.99
+)
+
+// ExportFile is the JSON contract of the dashboard (dashboard/src/data/types.ts).
+type ExportFile struct {
+	GeneratedAt string      `json:"generated_at"`
+	Sample      bool        `json:"sample"`
+	Runs        []ExportRun `json:"runs"`
+}
+
+type ExportRun struct {
+	RunName         string       `json:"run_name"`
+	StartedAt       string       `json:"started_at"`
+	Lang            string       `json:"lang"`
+	Scenario        string       `json:"scenario"`
+	Transport       string       `json:"transport"`
+	VCPU            int          `json:"vcpu"`
+	Commit          string       `json:"commit"`
+	Dirty           bool         `json:"dirty"`
+	Valid           bool         `json:"valid"`
+	LimitFound      bool         `json:"limit_found"`
+	CapacityClients int64        `json:"capacity_clients"`
+	Host            ExportHost   `json:"host"`
+	ServerCommand   []string     `json:"server_command"`
+	Limits          ExportLimits `json:"limits"`
+	Steps           []ExportStep `json:"steps"`
+	Timeline        []ExportLine `json:"timeline"`
+}
+
+type ExportHost struct {
+	OS       string `json:"os"`
+	Arch     string `json:"arch"`
+	CPUCount int    `json:"cpu_count"`
+}
+
+type ExportLimits struct {
+	RTTP99Us  uint32  `json:"rtt_p99_us"`
+	ErrorRate float64 `json:"error_rate"`
+}
+
+type ExportStep struct {
+	Step               int64   `json:"step"`
+	Clients            int64   `json:"clients"`
+	Seconds            float64 `json:"seconds"`
+	RTTP50Us           int64   `json:"rtt_p50_us"`
+	RTTP95Us           int64   `json:"rtt_p95_us"`
+	RTTP99Us           int64   `json:"rtt_p99_us"`
+	RTTMaxUs           int64   `json:"rtt_max_us"`
+	PacketsOut         int64   `json:"packets_out"`
+	PacketsIn          int64   `json:"packets_in"`
+	LossRate           float64 `json:"loss_rate"`
+	Errors             int64   `json:"errors"`
+	Disconnects        int64   `json:"disconnects"`
+	LoadgenCPUPercent  float64 `json:"loadgen_cpu_percent"`
+	ServerCPUPercent   float64 `json:"server_cpu_percent"`
+	ServerMemPeakBytes int64   `json:"server_mem_peak_bytes"`
+	ServerGCPauseMaxUs int64   `json:"server_gc_pause_max_us"`
+	Passed             bool    `json:"passed"`
+	FailReasons        string  `json:"fail_reasons"`
+}
+
+type ExportLine struct {
+	TsMs       int64  `json:"ts_ms"`
+	Source     string `json:"source"`
+	Step       int64  `json:"step"`
+	Clients    int64  `json:"clients"`
+	IntervalMs int64  `json:"interval_ms"`
+	PacketsIn  uint64 `json:"packets_in"`
+	PacketsOut uint64 `json:"packets_out"`
+	Errors     uint64 `json:"errors"`
+	CPUUsec    uint64 `json:"cpu_usec"`
+	MemBytes   uint64 `json:"mem_bytes"`
+	RTTP99Us   uint32 `json:"rtt_p99_us"`
+}
+
+// ExportDatabase reads every run of the report database.
+func ExportDatabase(dbPath string) (ExportFile, error) {
+	database, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		return ExportFile{}, err
+	}
+	defer database.Close()
+	rows, err := database.Query(`SELECT id, run_name, started_at, lang, scenario, transport, commit_hash,
+		is_dirty, is_valid, has_limit, capacity_clients, config_json, env_json FROM runs ORDER BY started_at, id`)
+	if err != nil {
+		return ExportFile{}, err
+	}
+	defer rows.Close()
+	file := ExportFile{GeneratedAt: time.Now().UTC().Format(time.RFC3339), Runs: []ExportRun{}}
+	for rows.Next() {
+		run, runID, err := scanRun(rows)
+		if err != nil {
+			return ExportFile{}, err
+		}
+		if run.Steps, err = exportSteps(database, runID); err != nil {
+			return ExportFile{}, err
+		}
+		if run.Timeline, err = exportTimeline(database, runID); err != nil {
+			return ExportFile{}, err
+		}
+		file.Runs = append(file.Runs, run)
+	}
+	return file, rows.Err()
+}
+
+func scanRun(rows *sql.Rows) (ExportRun, int64, error) {
+	var run ExportRun
+	var runID int64
+	var configJSON, envJSON string
+	err := rows.Scan(&runID, &run.RunName, &run.StartedAt, &run.Lang, &run.Scenario, &run.Transport, &run.Commit,
+		&run.Dirty, &run.Valid, &run.LimitFound, &run.CapacityClients, &configJSON, &envJSON)
+	if err != nil {
+		return run, 0, err
+	}
+	var config scenario.Config
+	var env Env
+	if err := json.Unmarshal([]byte(configJSON), &config); err != nil {
+		return run, 0, fmt.Errorf("run %s config: %w", run.RunName, err)
+	}
+	if err := json.Unmarshal([]byte(envJSON), &env); err != nil {
+		return run, 0, fmt.Errorf("run %s env: %w", run.RunName, err)
+	}
+	run.Host = ExportHost{OS: env.OS, Arch: env.Arch, CPUCount: env.CPUCount}
+	run.ServerCommand = append([]string{}, env.ServerCommand...)
+	run.Limits = ExportLimits{RTTP99Us: config.Limits.RTTP99Us, ErrorRate: config.Limits.ErrorRate}
+	run.VCPU = vcpuOf(env.ServerCommand)
+	return run, runID, nil
+}
+
+// vcpuOf reads the CPU size from a container command. It returns 0 when the command does not set one.
+func vcpuOf(command []string) int {
+	for index, argument := range command {
+		if index+1 >= len(command) {
+			break
+		}
+		switch argument {
+		case cpusFlag:
+			if cpus, err := strconv.ParseFloat(command[index+1], 64); err == nil {
+				return int(cpus)
+			}
+		case cpusetFlag:
+			return countCPUSet(command[index+1])
+		}
+	}
+	return 0
+}
+
+// countCPUSet counts the CPUs in a list such as "0-3" or "0,2".
+func countCPUSet(cpuset string) int {
+	total := 0
+	for _, part := range strings.Split(cpuset, ",") {
+		low, high, isRange := strings.Cut(part, "-")
+		if !isRange {
+			total++
+			continue
+		}
+		first, errFirst := strconv.Atoi(low)
+		last, errLast := strconv.Atoi(high)
+		if errFirst != nil || errLast != nil || last < first {
+			return 0
+		}
+		total += last - first + 1
+	}
+	return total
+}
+
+func exportSteps(database *sql.DB, runID int64) ([]ExportStep, error) {
+	rows, err := database.Query(`SELECT step, clients, seconds, rtt_p50_us, rtt_p95_us, rtt_p99_us, rtt_max_us,
+		packets_out, packets_in, loss_rate, errors, disconnects, loadgen_cpu_percent, server_cpu_percent,
+		server_mem_peak_bytes, server_gc_pause_max_us, is_passed, fail_reasons
+		FROM steps WHERE run_id = ? ORDER BY step`, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	steps := []ExportStep{}
+	for rows.Next() {
+		var step ExportStep
+		err := rows.Scan(&step.Step, &step.Clients, &step.Seconds, &step.RTTP50Us, &step.RTTP95Us, &step.RTTP99Us,
+			&step.RTTMaxUs, &step.PacketsOut, &step.PacketsIn, &step.LossRate, &step.Errors, &step.Disconnects,
+			&step.LoadgenCPUPercent, &step.ServerCPUPercent, &step.ServerMemPeakBytes, &step.ServerGCPauseMaxUs,
+			&step.Passed, &step.FailReasons)
+		if err != nil {
+			return nil, err
+		}
+		steps = append(steps, step)
+	}
+	return steps, rows.Err()
+}
+
+func exportTimeline(database *sql.DB, runID int64) ([]ExportLine, error) {
+	rows, err := database.Query("SELECT line_json FROM metric_lines WHERE run_id = ? ORDER BY ts_ms, id", runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	timeline := []ExportLine{}
+	for rows.Next() {
+		var encoded string
+		if err := rows.Scan(&encoded); err != nil {
+			return nil, err
+		}
+		var line metrics.Line
+		if err := json.Unmarshal([]byte(encoded), &line); err != nil {
+			return nil, err
+		}
+		timeline = append(timeline, toExportLine(line))
+	}
+	return timeline, rows.Err()
+}
+
+func toExportLine(line metrics.Line) ExportLine {
+	point := ExportLine{
+		TsMs: line.TsMs, Source: line.Source, Step: line.Step, Clients: line.Clients, IntervalMs: line.IntervalMs,
+		PacketsIn: line.PacketsIn, PacketsOut: line.PacketsOut, Errors: line.Errors,
+		CPUUsec: line.CPUUsec, MemBytes: line.MemBytes,
+	}
+	if line.RTTUs != nil {
+		point.RTTP99Us = line.RTTUs.Quantile(quantileP99Raw)
+	}
+	return point
+}
+
+// WriteExport writes the dashboard data file and creates its folder.
+func WriteExport(path string, file ExportFile) error {
+	if err := os.MkdirAll(filepath.Dir(path), exportDirMode); err != nil {
+		return err
+	}
+	return WriteJSON(path, file)
+}

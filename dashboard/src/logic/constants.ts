@@ -1,0 +1,73 @@
+import type { Scenario, Transport } from "../data/types";
+
+export const REFERENCE_OS = "linux";
+export const RERUN_P99_VARIATION_THRESHOLD = 0.15;
+
+export const STABILITY_RUN_MIN_SECONDS = 3600;
+export const STABILITY_REFERENCE_START_MINUTE = 10;
+export const STABILITY_REFERENCE_END_MINUTE = 20;
+export const STABILITY_LAST_WINDOW_MINUTES = 10;
+export const STABILITY_MAX_MEMORY_CHANGE = 0.1;
+
+export const MICROSECONDS_PER_MILLISECOND = 1000;
+export const MICROSECONDS_PER_SECOND = 1_000_000;
+export const MILLISECONDS_PER_MINUTE = 60_000;
+export const BYTES_PER_MIB = 1024 * 1024;
+export const PERCENT_FACTOR = 100;
+
+export const MS_DECIMALS = 2;
+export const MIB_DECIMALS = 1;
+export const CPU_DECIMALS = 1;
+export const PERCENT_DECIMALS = 2;
+export const AXIS_INTEGER_FROM = 100;
+
+export const DEV_BANNER_TEXT = "Development run, not a valid benchmark";
+export const SAMPLE_BANNER_TEXT = "SAMPLE DATA";
+export const EMPTY_STATE_TEXT =
+  "No runs yet. Run `make bench SCENARIO=scenarios/echo-udp.json`, then `make dashboard-data`.";
+export const UNKNOWN_VCPU_LABEL = "unknown";
+
+export const SCENARIO_LABELS: Record<Scenario, string> = {
+  echo: "Echo",
+  room: "Room",
+  fighting: "Fighting",
+  racing: "Racing",
+  battle_royale: "Battle royale",
+};
+
+export const TRANSPORT_LABELS: Record<Transport, string> = { udp: "UDP", ws: "WebSocket" };
+
+export const LANGUAGE_ORDER = ["java", "node", "go", "rust", "csharp", "lua", "python"];
+
+export const LANGUAGE_LABELS: Record<string, string> = {
+  java: "Java",
+  node: "Node.js",
+  go: "Go",
+  rust: "Rust",
+  csharp: "C#",
+  lua: "Lua",
+  python: "Python",
+};
+
+// Okabe-Ito palette: safe for the common kinds of colour blindness.
+export const LANGUAGE_COLORS: Record<string, string> = {
+  java: "#E69F00",
+  node: "#56B4E9",
+  go: "#009E73",
+  rust: "#D55E00",
+  csharp: "#0072B2",
+  lua: "#CC79A7",
+  python: "#8C8C8C",
+};
+export const FALLBACK_LANGUAGE_COLOR = "#7A7A7A";
+
+export type ExclusionReason = "invalid" | "dirty" | "development";
+export type SummaryFlag = "rerun_needed" | "limit_not_found" | "dev_only" | "invalid" | "dirty";
+
+export const FLAG_LABELS: Record<SummaryFlag, string> = {
+  rerun_needed: "rerun needed",
+  limit_not_found: "limit not found",
+  dev_only: "dev only",
+  invalid: "invalid",
+  dirty: "dirty",
+};

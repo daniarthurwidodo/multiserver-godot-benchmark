@@ -1,0 +1,81 @@
+// Contract for public/data/runs.json. Names match the SQL columns of reports/benchmark.db.
+// Changing a field here means changing the Go export too.
+
+export const SCENARIOS = ["echo", "room", "fighting", "racing", "battle_royale"] as const;
+export const TRANSPORTS = ["udp", "ws"] as const;
+export const TIMELINE_SOURCES = ["loadgen", "server"] as const;
+
+export type Scenario = (typeof SCENARIOS)[number];
+export type Transport = (typeof TRANSPORTS)[number];
+export type TimelineSource = (typeof TIMELINE_SOURCES)[number];
+
+export interface Host {
+  os: string;
+  arch: string;
+  cpu_count: number;
+}
+
+export interface Limits {
+  rtt_p99_us: number;
+  error_rate: number;
+}
+
+export interface Step {
+  step: number;
+  clients: number;
+  seconds: number;
+  rtt_p50_us: number;
+  rtt_p95_us: number;
+  rtt_p99_us: number;
+  rtt_max_us: number;
+  packets_out: number;
+  packets_in: number;
+  loss_rate: number;
+  errors: number;
+  disconnects: number;
+  loadgen_cpu_percent: number;
+  server_cpu_percent: number;
+  server_mem_peak_bytes: number;
+  server_gc_pause_max_us: number;
+  passed: boolean;
+  fail_reasons: string;
+}
+
+export interface TimelinePoint {
+  ts_ms: number;
+  source: TimelineSource;
+  step: number;
+  clients: number;
+  interval_ms: number;
+  packets_in: number;
+  packets_out: number;
+  errors: number;
+  cpu_usec: number;
+  mem_bytes: number;
+  rtt_p99_us: number;
+}
+
+export interface Run {
+  run_name: string;
+  started_at: string;
+  lang: string;
+  scenario: Scenario;
+  transport: Transport;
+  vcpu: number;
+  commit: string;
+  dirty: boolean;
+  valid: boolean;
+  limit_found: boolean;
+  capacity_clients: number;
+  host: Host;
+  server_command: string[];
+  limits: Limits;
+  steps: Step[];
+  timeline: TimelinePoint[];
+}
+
+export interface RunsFile {
+  generated_at: string;
+  sample: boolean;
+  runs: Run[];
+}

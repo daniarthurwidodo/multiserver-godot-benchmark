@@ -1,0 +1,20 @@
+{
+  "scenario": "echo",
+  "transport": "udp",
+  "lang": "go",
+  "targets": ["127.0.0.1:9000"],
+  "server": {
+    "command": [
+      "docker", "run", "--rm", "--name", "mpbench-{run_id}", "--cpus", "1", "--memory", "8g",
+      "-p", "9000:9000/udp", "-p", "9001:9001", "-v", "{run_dir}:/metrics",
+      "mpbench-go-server", "-scenario", "echo", "-udp", ":9000", "-ws", ":9001",
+      "-metrics", "/metrics/server.jsonl"
+    ],
+    "ready_url": "http://127.0.0.1:9001/healthz"
+  },
+  "load": {
+    "start_clients": 100, "step_clients": 100, "max_clients": 2000,
+    "step_seconds": 120, "warmup_seconds": 60, "msg_per_sec": 20, "payload_bytes": 32
+  },
+  "limits": { "rtt_p99_us": 100000, "error_rate": 0.001 }
+}

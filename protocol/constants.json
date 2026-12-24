@@ -1,0 +1,31 @@
+{
+  "protocol_version": 1,
+  "header_bytes": 31,
+  "max_packet_bytes": 1200,
+  "message_types": {
+    "join": 1,
+    "welcome": 2,
+    "input": 3,
+    "snapshot": 4,
+    "event": 5,
+    "ping": 6,
+    "result": 7
+  },
+  "flags": {
+    "reliable": 1,
+    "fragment": 2
+  },
+  "scenarios": {
+    "echo": 1,
+    "room": 2,
+    "fighting": 3,
+    "racing": 4,
+    "battle_royale": 5
+  },
+  "join_payload_bytes": 1,
+  "welcome_payload_bytes": 0,
+  "xorshift32_seed": 2463534242,
+  "fixed_point_fraction_bits": 8,
+  "fixed_point_max_operand_bits": 26,
+  "histogram_sub_buckets": 32
+}
