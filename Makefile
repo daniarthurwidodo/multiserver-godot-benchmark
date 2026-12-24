@@ -11,6 +11,8 @@ help:
 	@echo "make image   - build the Go server Docker image"
 	@echo "make e2e     - run the server E2E tests against a fresh Docker container"
 	@echo "make bench SCENARIO=scenarios/echo-udp.json - run a scenario and make a report"
+	@echo "make build-stats SERVER=go - clean image build of one server; saves build time and image size"
+	@echo "make build-stats-all - the same for every server that has a Dockerfile"
 	@echo "make dashboard-data - write dashboard/public/data/runs.json from reports/benchmark.db"
 	@echo "make dashboard      - start the dashboard (npm run dev)"
 
@@ -37,3 +39,12 @@ dashboard-data: build
 
 dashboard:
 	cd dashboard && npm install && npm run dev
+
+SERVER ?= go
+SERVERS_WITH_DOCKERFILE := $(patsubst servers/%/Dockerfile,%,$(wildcard servers/*/Dockerfile))
+
+build-stats: build
+	./bin/bench build -engine $(ENGINE) $(SERVER)
+
+build-stats-all: build
+	for server in $(SERVERS_WITH_DOCKERFILE); do ./bin/bench build -engine $(ENGINE) $$server || exit 1; done

@@ -37,6 +37,7 @@ Read these files first:
 | `make image` | Build the Go server Docker image |
 | `make e2e` | Build the image, then run the E2E tests in a fresh container for each test group |
 | `make bench SCENARIO=scenarios/echo-udp.json` | Run a scenario and make a report in `reports/` and `reports/benchmark.db` |
+| `make build-stats SERVER=go` | Clean image build (`--no-cache`) of one server. Saves the build time and the image size in `reports/benchmark.db` (AC23). Run it on an idle machine. |
 
 Set `E2E_SERVER_BIN=bin/go-server` to run the E2E tests against a local binary without Docker.
 
