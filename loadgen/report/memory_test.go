@@ -264,3 +264,77 @@ func TestExportDatabaseMigratesOldDatabaseAndExportsMemoryFields(t *testing.T) {
 		t.Fatalf("export idle %d per client %d", last.ServerMemIdleBytes, last.Steps[0].ServerMemPerClientBytes)
 	}
 }
+
+func TestMigrateOldVersionOneDatabaseAddsBuildsTable(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "v1.db")
+	database, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	if _, err := database.Exec(schemaSQL); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range migrations[0] {
+		if _, err := database.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := database.Exec("PRAGMA user_version = 1"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := migrate(database); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := readUserVersion(t, database); got != len(migrations) {
+		t.Fatalf("user_version %d, want %d", got, len(migrations))
+	}
+	if got := countRows(t, database, "builds"); got != 0 {
+		t.Fatalf("builds rows %d, want 0", got)
+	}
+}
+
+func TestExportListsBuildsNewestFirstPerLanguage(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "builds.db")
+	if err := SaveSQLite(dbPath, loadRun(t, []bool{true})); err != nil {
+		t.Fatal(err)
+	}
+	builds := []Build{
+		{Lang: "go", BuiltAt: "2026-01-01T00:00:00Z", BuildSeconds: 10, ImageBytes: 100, Engine: "docker", OS: "linux", Arch: "arm64", CPUCount: 4},
+		{Lang: "go", BuiltAt: "2026-01-02T00:00:00Z", BuildSeconds: 12, ImageBytes: 120, Engine: "docker", OS: "linux", Arch: "arm64", CPUCount: 4},
+		{Lang: "java", BuiltAt: "2026-01-01T00:00:00Z", BuildSeconds: 60, ImageBytes: 300, Engine: "podman", OS: "linux", Arch: "arm64", CPUCount: 4},
+	}
+	for _, build := range builds {
+		if err := SaveBuild(dbPath, build); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	file, err := ExportDatabase(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(file.Builds) != 3 || file.Builds[0].ImageBytes != 120 || file.Builds[1].ImageBytes != 100 || file.Builds[2].Lang != "java" {
+		t.Fatalf("unexpected builds %+v", file.Builds)
+	}
+	if file.Builds[0].Host.CPUCount != 4 || file.Builds[0].Engine != "docker" {
+		t.Fatalf("unexpected host %+v", file.Builds[0])
+	}
+}
+
+func TestExportHasEmptyBuildsArrayWhenNone(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "old.db")
+	createOldSchemaDatabase(t, dbPath)
+
+	file, err := ExportDatabase(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if file.Builds == nil || len(file.Builds) != 0 {
+		t.Fatalf("builds must be an empty array, got %#v", file.Builds)
+	}
+}

@@ -21,6 +21,9 @@ const ERROR_RATE_LIMIT = 0.001;
 const KNEE_EXPONENT = 6;
 const P99_NOISE = 0.03;
 const RERUN_P99_FACTORS = [0.8, 1.0, 1.35];
+const MAX_BUILDS_PER_LANGUAGE = 3;
+const FIRST_BUILD_AT_MS = Date.parse("2026-11-30T10:00:00Z");
+const MS_BETWEEN_BUILDS = 3 * 24 * 3_600_000;
 const SCENARIOS = ["echo", "room"];
 const TRANSPORTS = ["udp", "ws"];
 const VCPUS = [1, 4];
@@ -35,6 +38,18 @@ const LANGUAGES = {
   lua: { capacity: 3500, scale4: 1.0, baseMs: 3.5, idleMib: 12, kibPerClient: 2, gcUs: 0, command: ["luajit", "server.lua"] },
   python: { capacity: 1200, scale4: 1.1, baseMs: 5.0, idleMib: 35, kibPerClient: 8, gcUs: 12000, command: ["python", "-m", "server"] },
 };
+// Build time in seconds and image size in MiB, as [min, max].
+const BUILD_RANGES = {
+  go: { seconds: [40, 90], mib: [15, 25] },
+  rust: { seconds: [150, 400], mib: [20, 40] },
+  java: { seconds: [60, 150], mib: [200, 300] },
+  csharp: { seconds: [60, 140], mib: [100, 220] },
+  node: { seconds: [15, 40], mib: [150, 200] },
+  lua: { seconds: [90, 300], mib: [80, 150] },
+  python: { seconds: [20, 60], mib: [130, 180] },
+};
+const LINUX_HOST = { os: "linux", arch: "amd64", cpu_count: 16 };
+const DARWIN_HOST = { os: "darwin", arch: "arm64", cpu_count: 10 };
 const SCENARIO_FACTOR = { echo: 1, room: 0.6 };
 const TRANSPORT_FACTOR = { udp: 1, ws: 0.7 };
 const SCENARIO_FANOUT = { echo: 1, room: 3 };
@@ -194,8 +209,33 @@ function buildAllRuns() {
   return runs;
 }
 
+function inRange([min, max]) {
+  return min + random() * (max - min);
+}
+
+function buildBuilds() {
+  const builds = [];
+  for (const [lang, ranges] of Object.entries(BUILD_RANGES)) {
+    const count = 1 + Math.floor(random() * MAX_BUILDS_PER_LANGUAGE);
+    for (let index = 0; index < count; index += 1) {
+      const isLatest = index === 0;
+      builds.push({
+        lang,
+        built_at: new Date(FIRST_BUILD_AT_MS - index * MS_BETWEEN_BUILDS).toISOString(),
+        commit: isLatest ? "8d41e07" : "1b7c9d3",
+        dirty: lang === "python" && isLatest,
+        build_seconds: round(inRange(ranges.seconds), 1),
+        image_bytes: Math.round(inRange(ranges.mib) * MIB),
+        engine: lang === "lua" && isLatest ? "podman" : "docker",
+        host: lang === "rust" && isLatest ? DARWIN_HOST : LINUX_HOST,
+      });
+    }
+  }
+  return builds;
+}
+
 const outputPath = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "data", "runs.json");
 mkdirSync(dirname(outputPath), { recursive: true });
-const file = { generated_at: GENERATED_AT, sample: true, runs: buildAllRuns() };
+const file = { generated_at: GENERATED_AT, sample: true, runs: buildAllRuns(), builds: buildBuilds() };
 writeFileSync(outputPath, JSON.stringify(file));
 process.stdout.write(`Wrote ${file.runs.length} runs to ${outputPath}\n`);
