@@ -13,6 +13,9 @@ type Echo struct {
 
 func NewEcho(output match.PlayerOutput) *Echo { return &Echo{output: output} }
 
+func (echo *Echo) OnJoin(uint32)  {}
+func (echo *Echo) OnLeave(uint32) {}
+
 func (echo *Echo) OnPacket(player uint32, packet protocol.Packet, recvAt int64) {
 	if packet.Type != protocol.TypePing {
 		return

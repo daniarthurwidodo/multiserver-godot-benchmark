@@ -167,6 +167,12 @@ func (manager *Manager) Send(player uint32, packet protocol.Packet, recvAt int64
 	}
 }
 
+// Reject counts one error for a packet that a game dropped.
+func (manager *Manager) Reject(player uint32, reason string) {
+	manager.collector.AddError()
+	manager.rejected.Warn("packet rejected", "reason", reason, "session", player)
+}
+
 func (manager *Manager) send(target *session, packet protocol.Packet, recvAt int64) {
 	packet.Version = protocol.Version
 	packet.Session = target.id

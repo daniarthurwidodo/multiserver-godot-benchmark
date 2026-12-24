@@ -49,7 +49,12 @@ func receivePacket(t *testing.T, client peer) protocol.Packet {
 
 func join(t *testing.T, client peer) protocol.Packet {
 	t.Helper()
-	client.send(t, joinPacket(t, byte(protocol.ScenarioEcho)))
+	return joinScenario(t, client, byte(protocol.ScenarioEcho))
+}
+
+func joinScenario(t *testing.T, client peer, scenario byte) protocol.Packet {
+	t.Helper()
+	client.send(t, joinPacket(t, scenario))
 	welcome := receivePacket(t, client)
 	if welcome.Type != protocol.TypeWelcome || welcome.Session == 0 || welcome.ClientTime != otherClientTime {
 		t.Fatalf("bad welcome: %+v", welcome)

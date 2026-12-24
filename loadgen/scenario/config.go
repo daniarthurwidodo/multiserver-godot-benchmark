@@ -86,7 +86,25 @@ func (config Config) Validate() error {
 	if err := config.Limits.validate(); err != nil {
 		return err
 	}
-	return config.Load.validate()
+	if err := config.Load.validate(); err != nil {
+		return err
+	}
+	return config.validateRoom()
+}
+
+// validateRoom checks the rules that only the room scenario has: it uses WebSocket
+// and every ping starts with the sender session.
+func (config Config) validateRoom() error {
+	if scenarioID, _ := protocol.ParseScenario(config.Scenario); scenarioID != protocol.ScenarioRoom {
+		return nil
+	}
+	if config.Transport != TransportWS {
+		return fmt.Errorf("scenario %q needs transport %q", config.Scenario, TransportWS)
+	}
+	if config.Load.PayloadBytes < protocol.RoomSenderBytes {
+		return fmt.Errorf("scenario %q needs payload_bytes >= %d", config.Scenario, protocol.RoomSenderBytes)
+	}
+	return nil
 }
 
 func validateTargets(targets []string) error {

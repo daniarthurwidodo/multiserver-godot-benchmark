@@ -35,6 +35,7 @@ type Line struct {
 	PacketsOut     uint64   `json:"packets_out"`
 	BytesIn        uint64   `json:"bytes_in"`
 	BytesOut       uint64   `json:"bytes_out"`
+	FanoutIn       uint64   `json:"fanout_in"`
 	Errors         uint64   `json:"errors"`
 	Disconnects    uint64   `json:"disconnects"`
 	CPUUsec        uint64   `json:"cpu_usec"`
@@ -66,6 +67,7 @@ type Collector struct {
 	packetsOut  atomic.Uint64
 	bytesIn     atomic.Uint64
 	bytesOut    atomic.Uint64
+	fanoutIn    atomic.Uint64
 	errors      atomic.Uint64
 	disconnects atomic.Uint64
 	rtt         Histogram
@@ -95,6 +97,9 @@ func (collector *Collector) AddPacketIn(byteCount int) {
 	collector.bytesIn.Add(uint64(byteCount))
 }
 
+// AddFanoutIn counts a room message from another player. It is not a reply to a packet that this source sent.
+func (collector *Collector) AddFanoutIn() { collector.fanoutIn.Add(1) }
+
 func (collector *Collector) AddPacketOut(byteCount int) {
 	collector.packetsOut.Add(1)
 	collector.bytesOut.Add(uint64(byteCount))
@@ -117,6 +122,7 @@ func (collector *Collector) Flush() Line {
 		PacketsOut:     collector.packetsOut.Swap(0),
 		BytesIn:        collector.bytesIn.Swap(0),
 		BytesOut:       collector.bytesOut.Swap(0),
+		FanoutIn:       collector.fanoutIn.Swap(0),
 		Errors:         collector.errors.Swap(0),
 		Disconnects:    collector.disconnects.Swap(0),
 		CPUUsec:        sample.CPUUsec,

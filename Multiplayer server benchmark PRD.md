@@ -516,6 +516,22 @@ Last updated: 24 December 2026. The orchestrator updates this section after each
 
 **M1 exit check (AC1, AC3, AC6, AC18):** passed for Go. All M1 tasks are done. M1 is closed for Go.
 
+### M2 tasks
+
+Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a room; the room fills in order of arrival and a leaving player does not free its place; the server sends each message to every member, the sender included, in join order, with one write per member; the first 4 payload bytes are the sender session, so a client finds its own copy for RTT and counts the other copies in `fanout_in`. Section 6 of the SPEC is the server contract that all languages follow.
+
+| ID | Task | Owner | Status | Note |
+| --- | --- | --- | --- | --- |
+| T2.1 | Write the room rules, the constants and the server contract in the SPEC | Orchestrator | Done | `room_size`, `room_sender_bytes`, `fanout_in`, SPEC sections "Room broadcast flow" and 6 |
+| T2.2 | Room broadcast in the Go server | Go developer | Done | Join and leave events, grouping of 50 players, room game; unit tests with `-race` |
+| T2.3 | Room bots, memory metrics (AC15) and DB migration in the load generator | Load generator developer | Done | Report shows idle, peak and per-client memory; `bench` waits 3 s after the server is ready so the idle lines exist |
+| T2.4 | E2E tests for the room scenario | Test writer | Done | 8 tests; they run for any language through `E2E_IMAGE` |
+| T2.5 | Room scenario files | Orchestrator | Done | `scenarios/room-ws.json`, `scenarios/room-ws-smoke.json` |
+| T2.6 | Go passes the room E2E tests and a smoke run | Orchestrator | Done | `make check` and `make e2e` pass; room smoke run on Docker Desktop: 100 clients pass on 1 vCPU, 200 fail (the server CPU is at 100%) |
+| T2.7 | Echo and room servers in Java, Node.js, Rust, C#, Lua and Python | Language developers (6 in parallel) | In progress | |
+| T2.9 | Multi-process mode for Node.js, Lua and Python on 4 vCPU (and report merge of the process metrics files) | Orchestrator | To do | Starts after the single-process servers pass E2E |
+| T2.8 | Baseline runs, 1 vCPU and 4 vCPU, seven languages | Orchestrator | To do | One run at a time. A Mac gives dev-only numbers. |
+
 ### M2 to M6
 
 | Milestone | Tasks | Status |

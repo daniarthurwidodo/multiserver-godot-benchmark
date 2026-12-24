@@ -1,6 +1,6 @@
 # Protocol specification, version 1
 
-All six servers, the load generator and the Godot client follow this document.
+All seven servers, the load generator and the Godot client follow this document.
 The constants are in `constants.json`. The test vectors are in `vectors/packets.json`.
 
 ## 1. Packet format
@@ -58,6 +58,20 @@ The constants are in `constants.json`. The test vectors are in `vectors/packets.
 4. Server sends the same `ping` back. It copies `client_time` and the payload. It sets `server_proc_us`.
 5. Client calculates RTT = its clock now − `client_time`.
 
+### Room broadcast flow (scenario ID 2)
+
+A room has at most `room_size` (50) players. The scenario uses WebSocket. The rules are the same for UDP.
+
+1. Client sends `join` (payload = scenario ID 2). The server puts the player in the open room, in order of arrival. The room closes for new players when it has `room_size` players. The next player opens a new room.
+2. A player that leaves does not free its place. A room with no players ends.
+3. Server sends `welcome` as in the echo flow. A player is in its room before the server sends `welcome`.
+4. Client sends `ping` with its own `client_time`. The first `room_sender_bytes` (4) bytes of the payload are the session of the client (u32). The rest are any bytes. The payload is at least 4 bytes. The server drops a room `ping` with a shorter payload and counts one error.
+5. Server sends the same `ping` to every player that is in the room at that time, including the sender. It copies `client_time` and the payload. It sets `session` to the receiver and `server_proc_us` to the time from the socket read to this socket write. It sends in the order in which the players joined.
+6. A client finds its own message when the first 4 payload bytes are its own session. It calculates RTT = its clock now − `client_time`. It counts a message from another player in `fanout_in`.
+
+The server does not read the sender session. The server never sends a message to a player that is not in the room.
+Only the load generator and the Godot client write the sender session.
+
 ## 2. Fixed-point math (for the game milestones)
 
 - Use integers only. Never use floats in the simulation.
@@ -97,6 +111,7 @@ The constants are in `constants.json`. The test vectors are in `vectors/packets.
 | step | int | Load step number (load generator only) |
 | clients | int | Gauge. Sessions on the server, running bots on the load generator. |
 | packets_in, packets_out, bytes_in, bytes_out | u64 | Counters |
+| fanout_in | u64 | Counter. Load generator only. Room messages from other players. These are not in `packets_in`. |
 | errors | u64 | Counter. Invalid packets and failed writes. |
 | disconnects | u64 | Counter. Closed or timed-out sessions. |
 | cpu_usec | u64 | CPU time in the interval |
@@ -127,3 +142,35 @@ A step fails when one of these is true:
 - The server errors, divided by the packets that the server received, are above `error_rate`.
 A run is invalid when the load generator CPU use is above 70% of the machine.
 The runner does not yet check network use or run the 10-minute confirm step.
+
+## 6. Server contract
+
+Every server (all languages) follows these rules. The Go server is the reference. When this text and the Go server differ, tell the orchestrator.
+
+### Command line and image
+
+- The command line flags are: `-lang <label>` (default is the language), `-scenario echo|room` (default `echo`), `-udp <addr>` (default `:9000`), `-ws <addr>` (default `:9001`), `-metrics <file>` (default `server-metrics.jsonl`) and `-log-level debug|info|warn|error` (default `info`).
+- An unknown scenario stops the server with exit code 1 and one `ERROR` log line.
+- The server stops on SIGTERM and SIGINT. It closes the sockets and the metrics file.
+- The Docker image is `mpbench-<language>-server`. The `ENTRYPOINT` is the server, so `docker run ... <image> -scenario echo -udp :9000 -ws :9001 -metrics /metrics/server.jsonl` works. Build the image from the repository root with `docker build -f servers/<language>/Dockerfile`. The image holds a release build.
+
+### Network
+
+- UDP: one socket. One datagram is one packet. The remote address (IP and port) identifies the session.
+- WebSocket: path `/ws`, binary frames only, one packet in one frame. A frame above 1,200 bytes closes the connection. A text frame closes the connection. Each connection is one session.
+- HTTP `GET /healthz` on the WebSocket port answers 200 when the server is ready.
+- All packet rules of section 1 apply. A rejected packet makes no reply.
+
+### Sessions
+
+- A session ID is a u32 above 0. IDs are not reused while the session lives.
+- A session ends when: the WebSocket closes; no packet arrives for 30 s (`idle_timeout`); or the server stops.
+- The server has at most 200,000 sessions. A `join` above this limit is rejected and counts one error.
+- The server calls the game with `join` before it sends `welcome`, and with `leave` when the session ends.
+
+### Metrics file and logs
+
+- The server writes one metrics line each second (section 4) with `source` = `server`. It sets `lang`, `scenario`, `clients`, the counters, `errors`, `disconnects`, `cpu_usec`, `mem_bytes`, `mem_source` and `proc_us`. It sets the GC fields when the runtime has a GC (0 otherwise) and `heap_bytes` when it knows the runtime heap.
+- `proc_us` holds `server_proc_us` of each packet that the server sends in reply to a packet. The server measures from the socket read to the socket write.
+- Inside a container the server reads memory from `/sys/fs/cgroup/memory.current` (`mem_source` = `cgroup`) and CPU from `usage_usec` in `/sys/fs/cgroup/cpu.stat`. Outside a container, it uses the process values and `mem_source` = `process`.
+- Logs are JSON lines on stderr: `time`, `level`, `msg`, `service` (`<language>-server`). A rejected packet logs a `WARN` line `packet rejected` with `reason`, `remote` and, when known, `session`, `type`, `bytes`. The server writes at most 5 such lines each second and puts the number of dropped lines in `suppressed_since_last_log`.

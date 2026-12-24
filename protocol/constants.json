@@ -23,6 +23,8 @@
     "battle_royale": 5
   },
   "join_payload_bytes": 1,
+  "room_size": 50,
+  "room_sender_bytes": 4,
   "welcome_payload_bytes": 0,
   "xorshift32_seed": 2463534242,
   "fixed_point_fraction_bits": 8,

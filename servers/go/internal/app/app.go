@@ -35,15 +35,27 @@ type runtime struct {
 
 type gameBuilder func(output match.PlayerOutput) match.Game
 
+type scenarioSetup struct {
+	build           gameBuilder
+	playersPerMatch int
+}
+
 // A new scenario needs one line here and one file in games.
-var gameBuilders = map[protocol.Scenario]gameBuilder{
-	protocol.ScenarioEcho: func(output match.PlayerOutput) match.Game { return games.NewEcho(output) },
+var scenarioSetups = map[protocol.Scenario]scenarioSetup{
+	protocol.ScenarioEcho: {
+		build:           func(output match.PlayerOutput) match.Game { return games.NewEcho(output) },
+		playersPerMatch: 1,
+	},
+	protocol.ScenarioRoom: {
+		build:           func(output match.PlayerOutput) match.Game { return games.NewRoom(output) },
+		playersPerMatch: protocol.RoomSize,
+	},
 }
 
 func Run(ctx context.Context, config Config) error {
 	scenario, found := protocol.ParseScenario(config.Scenario)
-	builder := gameBuilders[scenario]
-	if !found || builder == nil {
+	setup, available := scenarioSetups[scenario]
+	if !found || !available {
 		return fmt.Errorf("scenario %q is not available", config.Scenario)
 	}
 	slog.Info("server starting", "config", config)
@@ -51,7 +63,8 @@ func Run(ctx context.Context, config Config) error {
 		Source: metrics.SourceServer, Lang: config.Lang, Scenario: config.Scenario,
 	})
 	sessions := session.NewManager(scenario, collector)
-	sessions.SetListener(matchmaking.New(func() match.Game { return builder(sessions) }, collector))
+	factory := func() match.Game { return setup.build(sessions) }
+	sessions.SetListener(matchmaking.New(factory, setup.playersPerMatch, collector))
 
 	udpServer, err := transport.ListenUDP(config.UDPAddress, sessions)
 	if err != nil {

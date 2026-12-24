@@ -37,7 +37,9 @@ const (
 	commandReport     = "report"
 	commandExport     = "export"
 	serverLogName     = "server.log"
-	usage             = "usage: bench run [-out dir] [-db file] <scenario.json> | bench report [-db file] <run folder> | bench export [-db file] [-out runs.json]"
+	// idleSettleTime gives the server time to write metrics lines with no clients. The report takes idle memory from them.
+	idleSettleTime = 3 * time.Second
+	usage          = "usage: bench run [-out dir] [-db file] <scenario.json> | bench report [-db file] <run folder> | bench export [-db file] [-out runs.json]"
 )
 
 func main() {
@@ -140,6 +142,9 @@ func executeRun(ctx context.Context, config scenario.Config, setup runSetup) err
 			return err
 		}
 		defer process.stop()
+		if err := waitIdle(ctx); err != nil {
+			return err
+		}
 	}
 	writer, err := metrics.NewLineWriter(filepath.Join(setup.dir, report.FileLoadgen))
 	if err != nil {
@@ -148,6 +153,15 @@ func executeRun(ctx context.Context, config scenario.Config, setup runSetup) err
 	defer writer.Close()
 	slog.Info("run started", "dir", setup.dir)
 	return loadgen.RunRamp(ctx, config, writer)
+}
+
+func waitIdle(ctx context.Context) error {
+	select {
+	case <-time.After(idleSettleTime):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func reportCommand(_ context.Context, args []string) error {

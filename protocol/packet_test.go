@@ -119,12 +119,15 @@ func TestConstantsMatchJSON(t *testing.T) {
 		Flags        map[string]uint8 `json:"flags"`
 		Scenarios    map[string]uint8 `json:"scenarios"`
 		JoinPayload  int              `json:"join_payload_bytes"`
+		RoomSize     int              `json:"room_size"`
+		RoomSender   int              `json:"room_sender_bytes"`
 	}
 	if err := json.Unmarshal(raw, &constants); err != nil {
 		t.Fatal(err)
 	}
 	if constants.Version != Version || constants.HeaderBytes != HeaderBytes ||
-		constants.MaxPacket != MaxPacketBytes || constants.JoinPayload != JoinPayloadBytes {
+		constants.MaxPacket != MaxPacketBytes || constants.JoinPayload != JoinPayloadBytes ||
+		constants.RoomSize != RoomSize || constants.RoomSender != RoomSenderBytes {
 		t.Fatalf("scalar constants differ from constants.json")
 	}
 	for value, name := range typeNames {

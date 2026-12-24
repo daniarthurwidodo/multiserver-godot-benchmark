@@ -21,7 +21,7 @@ func SaveSQLite(dbPath string, run *Run) error {
 		return err
 	}
 	defer database.Close()
-	if _, err := database.Exec(schemaSQL); err != nil {
+	if err := prepareDatabase(database); err != nil {
 		return err
 	}
 	transaction, err := database.Begin()
@@ -69,9 +69,10 @@ func insertRun(transaction *sql.Tx, run *Run) (int64, error) {
 	}
 	result, err := transaction.Exec(
 		`INSERT INTO runs (run_name, started_at, lang, scenario, transport, commit_hash, is_dirty, is_valid,
-		  has_limit, capacity_clients, config_json, env_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		  has_limit, capacity_clients, server_mem_idle_bytes, config_json, env_json)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		run.Env.RunID, run.Env.StartedAt, run.Config.Lang, run.Config.Scenario, run.Config.Transport,
-		run.Env.Commit, run.Env.Dirty, run.Valid, run.LimitFound, run.CapacityClients, string(configJSON), string(envJSON))
+		run.Env.Commit, run.Env.Dirty, run.Valid, run.LimitFound, run.CapacityClients, run.IdleMemBytes, string(configJSON), string(envJSON))
 	if err != nil {
 		return 0, err
 	}
@@ -83,11 +84,11 @@ func insertSteps(transaction *sql.Tx, runID int64, steps []StepSummary) error {
 		_, err := transaction.Exec(
 			`INSERT INTO steps (run_id, step, clients, seconds, rtt_p50_us, rtt_p95_us, rtt_p99_us, rtt_max_us,
 			  packets_out, packets_in, loss_rate, errors, disconnects, loadgen_cpu_percent, server_cpu_percent,
-			  server_mem_peak_bytes, server_gc_pause_max_us, is_passed, fail_reasons)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			  server_mem_peak_bytes, server_mem_per_client_bytes, server_gc_pause_max_us, is_passed, fail_reasons)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			runID, step.Step, step.Clients, step.Seconds, step.RTTP50Us, step.RTTP95Us, step.RTTP99Us, step.RTTMaxUs,
 			step.PacketsOut, step.PacketsIn, step.LossRate, step.Errors, step.Disconnect, step.LoadgenCPU,
-			step.Server.CPUPercent, step.Server.MemPeakBytes, step.Server.GCPauseMaxUs, step.Passed,
+			step.Server.CPUPercent, step.Server.MemPeakBytes, step.MemPerClientBytes, step.Server.GCPauseMaxUs, step.Passed,
 			strings.Join(step.Reasons, "; "))
 		if err != nil {
 			return err

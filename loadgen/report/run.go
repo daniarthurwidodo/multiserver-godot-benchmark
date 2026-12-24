@@ -74,6 +74,9 @@ type Run struct {
 	// LimitFound is false when the run ended at max_clients with no failed step.
 	LimitFound bool
 	Valid      bool
+	// IdleMemBytes is the median server memory before the first client joined. See idleMemory.
+	IdleMemBytes uint64
+	HasIdleMem   bool
 }
 
 func WriteJSON(path string, value any) error {
@@ -153,6 +156,10 @@ func (run *Run) summarize() {
 		run.Valid = run.Valid && !summary.Invalid
 	}
 	run.findCapacity()
+	run.IdleMemBytes, run.HasIdleMem = idleMemory(run.LoadLines, run.ServerLines)
+	for index := range run.Steps {
+		run.Steps[index].setMemPerClient(run.IdleMemBytes, run.HasIdleMem)
+	}
 }
 
 func (run *Run) findCapacity() {

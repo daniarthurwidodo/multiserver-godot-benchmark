@@ -127,3 +127,47 @@ func TestReadFileFailsForMissingFile(t *testing.T) {
 		t.Fatal("want an error for a missing file")
 	}
 }
+
+func validRoomConfig() Config {
+	config := validConfig()
+	config.Scenario = "room"
+	config.Transport = TransportWS
+	config.Load.PayloadBytes = protocol.RoomSenderBytes
+	return config
+}
+
+func TestValidateAcceptsRoomWithWebSocketAndSenderBytes(t *testing.T) {
+	if err := validRoomConfig().Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestValidateRejectsInvalidRoomConfig(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*Config)
+	}{
+		{"room over udp", func(c *Config) { c.Transport = TransportUDP }},
+		{"payload below sender bytes", func(c *Config) { c.Load.PayloadBytes = protocol.RoomSenderBytes - 1 }},
+		{"no payload", func(c *Config) { c.Load.PayloadBytes = 0 }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := validRoomConfig()
+			tc.mutate(&config)
+
+			if err := config.Validate(); err == nil {
+				t.Fatal("want an error")
+			}
+		})
+	}
+}
+
+func TestValidateKeepsEchoRulesForUDPAndEmptyPayload(t *testing.T) {
+	config := validConfig()
+	config.Load.PayloadBytes = 0
+
+	if err := config.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}

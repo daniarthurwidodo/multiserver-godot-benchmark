@@ -37,6 +37,8 @@ const (
 	containerWSPort   = "9001"
 	serverLogLines    = 40
 	healthTimeout     = 2 * time.Second
+	scenarioEcho      = "echo"
+	scenarioRoom      = "room"
 )
 
 type server struct {
@@ -45,14 +47,20 @@ type server struct {
 	metricsPath string
 }
 
-// startServer runs a fresh server for one test group. It uses the Docker image,
-// or the binary named in E2E_SERVER_BIN.
+// startServer runs a fresh echo server for one test group.
 func startServer(t *testing.T) *server {
+	t.Helper()
+	return startServerFor(t, scenarioEcho)
+}
+
+// startServerFor runs a fresh server with the named scenario for one test group.
+// It uses the Docker image, or the binary named in E2E_SERVER_BIN.
+func startServerFor(t *testing.T, scenario string) *server {
 	t.Helper()
 	udpPort, wsPort := freePort(t, "udp"), freePort(t, "tcp")
 	metricsDir := t.TempDir()
 	name := fmt.Sprintf("mpbench-e2e-%d-%d", os.Getpid(), time.Now().UnixNano())
-	command := serverCommand(launch{name: name, metricsDir: metricsDir, udpPort: udpPort, wsPort: wsPort})
+	command := serverCommand(launch{name: name, scenario: scenario, metricsDir: metricsDir, udpPort: udpPort, wsPort: wsPort})
 	logPath := filepath.Join(t.TempDir(), "server.log")
 	logFile, err := os.Create(logPath)
 	if err != nil {
@@ -80,6 +88,7 @@ func startServer(t *testing.T) *server {
 
 type launch struct {
 	name       string
+	scenario   string
 	metricsDir string
 	udpPort    string
 	wsPort     string
@@ -87,7 +96,7 @@ type launch struct {
 
 func serverCommand(spec launch) *exec.Cmd {
 	if binary := os.Getenv(envServerBinary); binary != "" {
-		return exec.Command(binary, "-scenario", "echo",
+		return exec.Command(binary, "-scenario", spec.scenario,
 			"-udp", "127.0.0.1:"+spec.udpPort, "-ws", "127.0.0.1:"+spec.wsPort,
 			"-metrics", filepath.Join(spec.metricsDir, "server.jsonl"))
 	}
@@ -97,7 +106,7 @@ func serverCommand(spec launch) *exec.Cmd {
 	}
 	return exec.Command(containerEngine(), "run", "--rm", "--name", spec.name, "--cpus", "1", "--memory", "8g",
 		"-p", spec.udpPort+":"+containerUDPPort+"/udp", "-p", spec.wsPort+":"+containerWSPort,
-		"-v", spec.metricsDir+":/metrics", image, "-scenario", "echo",
+		"-v", spec.metricsDir+":/metrics", image, "-scenario", spec.scenario,
 		"-udp", ":"+containerUDPPort, "-ws", ":"+containerWSPort, "-metrics", "/metrics/server.jsonl")
 }
 

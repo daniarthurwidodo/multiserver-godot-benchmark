@@ -30,7 +30,10 @@ type StepSummary struct {
 	RTTCount   uint64
 	PacketsOut uint64
 	PacketsIn  uint64
-	LossRate   float64
+	// FanoutIn counts room messages from other players. They are not in PacketsIn.
+	FanoutIn     uint64
+	FanoutPerSec float64
+	LossRate     float64
 	// ErrorRate is (lost packets + errors) / packets out.
 	ErrorRate float64
 	// DisconnectRate is disconnects / the most clients of the step.
@@ -41,9 +44,12 @@ type StepSummary struct {
 	LoadgenCPU     float64
 	HasServer      bool
 	Server         ServerSummary
-	Passed         bool
-	Invalid        bool
-	Reasons        []string
+	// MemPerClientBytes is (server peak memory - idle memory) / clients. See perClientMemory.
+	MemPerClientBytes uint64
+	HasMemPerClient   bool
+	Passed            bool
+	Invalid           bool
+	Reasons           []string
 }
 
 type ServerSummary struct {
@@ -78,6 +84,7 @@ func SummarizeStep(input StepInput) StepSummary {
 		summary.Seconds += float64(line.IntervalMs) / msPerSecond
 		summary.PacketsOut += line.PacketsOut
 		summary.PacketsIn += line.PacketsIn
+		summary.FanoutIn += line.FanoutIn
 		summary.Errors += line.Errors
 		summary.Disconnect += line.Disconnects
 		cpuUsec += line.CPUUsec
@@ -91,6 +98,7 @@ func SummarizeStep(input StepInput) StepSummary {
 	summary.RTTP50Us, summary.RTTP95Us = rtt.Quantile(quantileP50), rtt.Quantile(quantileP95)
 	summary.RTTP99Us, summary.RTTMaxUs = rtt.Quantile(quantileP99), rtt.Max
 	summary.Throughput = float64(summary.PacketsIn) / summary.Seconds
+	summary.FanoutPerSec = float64(summary.FanoutIn) / summary.Seconds
 	summary.LoadgenCPU = float64(cpuUsec) / (summary.Seconds * usecPerSecond * float64(input.CPUCount)) * percent
 	summary.fillRates()
 	summary.attachServer(input)

@@ -29,22 +29,23 @@ type ExportFile struct {
 }
 
 type ExportRun struct {
-	RunName         string       `json:"run_name"`
-	StartedAt       string       `json:"started_at"`
-	Lang            string       `json:"lang"`
-	Scenario        string       `json:"scenario"`
-	Transport       string       `json:"transport"`
-	VCPU            int          `json:"vcpu"`
-	Commit          string       `json:"commit"`
-	Dirty           bool         `json:"dirty"`
-	Valid           bool         `json:"valid"`
-	LimitFound      bool         `json:"limit_found"`
-	CapacityClients int64        `json:"capacity_clients"`
-	Host            ExportHost   `json:"host"`
-	ServerCommand   []string     `json:"server_command"`
-	Limits          ExportLimits `json:"limits"`
-	Steps           []ExportStep `json:"steps"`
-	Timeline        []ExportLine `json:"timeline"`
+	RunName            string       `json:"run_name"`
+	StartedAt          string       `json:"started_at"`
+	Lang               string       `json:"lang"`
+	Scenario           string       `json:"scenario"`
+	Transport          string       `json:"transport"`
+	VCPU               int          `json:"vcpu"`
+	Commit             string       `json:"commit"`
+	Dirty              bool         `json:"dirty"`
+	Valid              bool         `json:"valid"`
+	LimitFound         bool         `json:"limit_found"`
+	CapacityClients    int64        `json:"capacity_clients"`
+	ServerMemIdleBytes int64        `json:"server_mem_idle_bytes"`
+	Host               ExportHost   `json:"host"`
+	ServerCommand      []string     `json:"server_command"`
+	Limits             ExportLimits `json:"limits"`
+	Steps              []ExportStep `json:"steps"`
+	Timeline           []ExportLine `json:"timeline"`
 }
 
 type ExportHost struct {
@@ -59,24 +60,25 @@ type ExportLimits struct {
 }
 
 type ExportStep struct {
-	Step               int64   `json:"step"`
-	Clients            int64   `json:"clients"`
-	Seconds            float64 `json:"seconds"`
-	RTTP50Us           int64   `json:"rtt_p50_us"`
-	RTTP95Us           int64   `json:"rtt_p95_us"`
-	RTTP99Us           int64   `json:"rtt_p99_us"`
-	RTTMaxUs           int64   `json:"rtt_max_us"`
-	PacketsOut         int64   `json:"packets_out"`
-	PacketsIn          int64   `json:"packets_in"`
-	LossRate           float64 `json:"loss_rate"`
-	Errors             int64   `json:"errors"`
-	Disconnects        int64   `json:"disconnects"`
-	LoadgenCPUPercent  float64 `json:"loadgen_cpu_percent"`
-	ServerCPUPercent   float64 `json:"server_cpu_percent"`
-	ServerMemPeakBytes int64   `json:"server_mem_peak_bytes"`
-	ServerGCPauseMaxUs int64   `json:"server_gc_pause_max_us"`
-	Passed             bool    `json:"passed"`
-	FailReasons        string  `json:"fail_reasons"`
+	Step                    int64   `json:"step"`
+	Clients                 int64   `json:"clients"`
+	Seconds                 float64 `json:"seconds"`
+	RTTP50Us                int64   `json:"rtt_p50_us"`
+	RTTP95Us                int64   `json:"rtt_p95_us"`
+	RTTP99Us                int64   `json:"rtt_p99_us"`
+	RTTMaxUs                int64   `json:"rtt_max_us"`
+	PacketsOut              int64   `json:"packets_out"`
+	PacketsIn               int64   `json:"packets_in"`
+	LossRate                float64 `json:"loss_rate"`
+	Errors                  int64   `json:"errors"`
+	Disconnects             int64   `json:"disconnects"`
+	LoadgenCPUPercent       float64 `json:"loadgen_cpu_percent"`
+	ServerCPUPercent        float64 `json:"server_cpu_percent"`
+	ServerMemPeakBytes      int64   `json:"server_mem_peak_bytes"`
+	ServerMemPerClientBytes int64   `json:"server_mem_per_client_bytes"`
+	ServerGCPauseMaxUs      int64   `json:"server_gc_pause_max_us"`
+	Passed                  bool    `json:"passed"`
+	FailReasons             string  `json:"fail_reasons"`
 }
 
 type ExportLine struct {
@@ -100,8 +102,11 @@ func ExportDatabase(dbPath string) (ExportFile, error) {
 		return ExportFile{}, err
 	}
 	defer database.Close()
+	if err := migrate(database); err != nil {
+		return ExportFile{}, err
+	}
 	rows, err := database.Query(`SELECT id, run_name, started_at, lang, scenario, transport, commit_hash,
-		is_dirty, is_valid, has_limit, capacity_clients, config_json, env_json FROM runs ORDER BY started_at, id`)
+		is_dirty, is_valid, has_limit, capacity_clients, server_mem_idle_bytes, config_json, env_json FROM runs ORDER BY started_at, id`)
 	if err != nil {
 		return ExportFile{}, err
 	}
@@ -128,7 +133,7 @@ func scanRun(rows *sql.Rows) (ExportRun, int64, error) {
 	var runID int64
 	var configJSON, envJSON string
 	err := rows.Scan(&runID, &run.RunName, &run.StartedAt, &run.Lang, &run.Scenario, &run.Transport, &run.Commit,
-		&run.Dirty, &run.Valid, &run.LimitFound, &run.CapacityClients, &configJSON, &envJSON)
+		&run.Dirty, &run.Valid, &run.LimitFound, &run.CapacityClients, &run.ServerMemIdleBytes, &configJSON, &envJSON)
 	if err != nil {
 		return run, 0, err
 	}
@@ -187,7 +192,7 @@ func countCPUSet(cpuset string) int {
 func exportSteps(database *sql.DB, runID int64) ([]ExportStep, error) {
 	rows, err := database.Query(`SELECT step, clients, seconds, rtt_p50_us, rtt_p95_us, rtt_p99_us, rtt_max_us,
 		packets_out, packets_in, loss_rate, errors, disconnects, loadgen_cpu_percent, server_cpu_percent,
-		server_mem_peak_bytes, server_gc_pause_max_us, is_passed, fail_reasons
+		server_mem_peak_bytes, server_mem_per_client_bytes, server_gc_pause_max_us, is_passed, fail_reasons
 		FROM steps WHERE run_id = ? ORDER BY step`, runID)
 	if err != nil {
 		return nil, err
@@ -198,7 +203,7 @@ func exportSteps(database *sql.DB, runID int64) ([]ExportStep, error) {
 		var step ExportStep
 		err := rows.Scan(&step.Step, &step.Clients, &step.Seconds, &step.RTTP50Us, &step.RTTP95Us, &step.RTTP99Us,
 			&step.RTTMaxUs, &step.PacketsOut, &step.PacketsIn, &step.LossRate, &step.Errors, &step.Disconnects,
-			&step.LoadgenCPUPercent, &step.ServerCPUPercent, &step.ServerMemPeakBytes, &step.ServerGCPauseMaxUs,
+			&step.LoadgenCPUPercent, &step.ServerCPUPercent, &step.ServerMemPeakBytes, &step.ServerMemPerClientBytes, &step.ServerGCPauseMaxUs,
 			&step.Passed, &step.FailReasons)
 		if err != nil {
 			return nil, err

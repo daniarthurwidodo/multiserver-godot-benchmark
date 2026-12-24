@@ -7,6 +7,10 @@ const (
 	MaxPacketBytes   = 1200
 	MaxPayloadBytes  = MaxPacketBytes - HeaderBytes
 	JoinPayloadBytes = 1
+	// RoomSize is the number of players in one full room.
+	RoomSize = 50
+	// RoomSenderBytes is the length of the sender session at the start of a room message.
+	RoomSenderBytes = 4
 )
 
 type MessageType uint8

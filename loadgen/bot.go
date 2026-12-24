@@ -4,6 +4,7 @@ package loadgen
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -90,7 +91,7 @@ func (client *bot) handshake(ctx context.Context, connection link) bool {
 }
 
 func (client *bot) sendLoop(ctx context.Context, connection link) {
-	payload := bytes.Repeat([]byte{byte(client.index)}, client.config.payloadBytes)
+	payload := buildPayload(client.index, client.session.Load(), client.config)
 	next := time.Now().Add(client.config.interval * time.Duration(client.index%spreadSlots) / spreadSlots)
 	for ctx.Err() == nil {
 		select {
@@ -103,6 +104,15 @@ func (client *bot) sendLoop(ctx context.Context, connection link) {
 		})
 		next = next.Add(client.config.interval)
 	}
+}
+
+// buildPayload returns the ping payload. In the room scenario it starts with the session of the bot.
+func buildPayload(index int, session uint32, config botConfig) []byte {
+	payload := bytes.Repeat([]byte{byte(index)}, config.payloadBytes)
+	if config.scenarioID == protocol.ScenarioRoom && len(payload) >= protocol.RoomSenderBytes {
+		binary.LittleEndian.PutUint32(payload, session)
+	}
+	return payload
 }
 
 func (client *bot) sendPacket(connection link, packet protocol.Packet) {
@@ -135,17 +145,25 @@ func (client *bot) readLoop(ctx context.Context, cancel context.CancelFunc, conn
 			}
 			return
 		}
-		client.metrics.AddPacketIn(len(data))
 		client.handle(data)
 	}
 }
 
+// handle counts one received packet. A room message from another player goes to fanout_in only,
+// so that packets_in stays the number of replies to packets that this bot sent.
+// The collector has no bytes_in counter for fan-out: bytes_in holds the own copies only.
 func (client *bot) handle(data []byte) {
 	packet, err := protocol.Decode(data)
 	if err != nil {
+		client.metrics.AddPacketIn(len(data))
 		client.metrics.AddError()
 		return
 	}
+	if client.isFanout(packet) {
+		client.metrics.AddFanoutIn()
+		return
+	}
+	client.metrics.AddPacketIn(len(data))
 	switch packet.Type {
 	case protocol.TypeWelcome:
 		client.session.Store(packet.Session)
@@ -153,4 +171,15 @@ func (client *bot) handle(data []byte) {
 	case protocol.TypePing:
 		client.metrics.RecordRTT(nowMicros() - int64(packet.ClientTime))
 	}
+}
+
+// isFanout is true for a room ping that another player sent: its first bytes are not the own session.
+func (client *bot) isFanout(packet protocol.Packet) bool {
+	if client.config.scenarioID != protocol.ScenarioRoom || packet.Type != protocol.TypePing {
+		return false
+	}
+	if len(packet.Payload) < protocol.RoomSenderBytes {
+		return false
+	}
+	return binary.LittleEndian.Uint32(packet.Payload) != client.session.Load()
 }
