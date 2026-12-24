@@ -82,6 +82,26 @@
       "status": "unknown",
       "source_url": "",
       "note": "Fill in your own numbers. Monthly cost = hardware / lifetime + power + internet. A home plan may forbid servers or have a data cap: check your ISP terms."
+    },
+    {
+      "id": "home-i5",
+      "name": "Home PC (Core i5 3rd gen, 16 GB DDR3)",
+      "kind": "self-hosted",
+      "host_label": "home-i5-gen3",
+      "instance": "Core i5 3rd gen (Ivy Bridge), 4 threads, 16 GB DDR3",
+      "vcpu": 4,
+      "ram_gib": 16,
+      "hourly_usd": null,
+      "monthly_usd": null,
+      "hardware_usd": null,
+      "lifetime_months": 36,
+      "power_watts": null,
+      "electricity_usd_per_kwh": null,
+      "internet_monthly_usd": null,
+      "upload_mbit": 88,
+      "status": "unknown",
+      "source_url": "",
+      "note": "Set the exact CPU model in the name and in MPBENCH_HOST runs. Most 3rd gen i5 have 4 cores and 4 threads, so a 4 vCPU run leaves no core for the system. Fill in your own numbers. Both home machines share one internet link."
     }
   ],
   "benchmark_plan": {

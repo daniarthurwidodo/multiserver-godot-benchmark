@@ -85,7 +85,7 @@ Bandwidth is the data that the server sends to the internet. Inbound data is fre
 
 Capacity depends on the hardware. Each run can have a `host_label` and a `cpu_model` (written by `bench`).
 
-- Set the label when you run: `MPBENCH_HOST=home-e5-2673v4 make baselines PROFILE=full FILTER=go-`. Without the variable the label is empty and the dashboard shows "unlabelled".
+- Set the label when you run: `MPBENCH_HOST=home-e5-2673v4 make baselines PROFILE=full FILTER=go-`. Without the variable the label is empty and the dashboard shows "unlabelled". The second home machine (Core i5, 3rd gen) uses `MPBENCH_HOST=home-i5-gen3`.
 - A provider with `host_label` in `prices.json` uses only the runs with the same label. If there is no such run, the page shows "n/a" and "no run on this hardware".
 - A provider without `host_label` uses any valid run. The page says that these numbers are not hardware-specific.
 - The Cost table shows the host label and the CPU model of the run that gives each capacity.
