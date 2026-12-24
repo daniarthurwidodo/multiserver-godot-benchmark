@@ -17,6 +17,7 @@ import {
   type CompareMetric,
   type CompareRow,
 } from "./series";
+import { buildHardwareBars, getHardwareLanguages, pickLanguage, type HardwareBar } from "./hardware";
 import { getRunMemory, summarizeLanguageMemory, type LanguageMemory, type RunMemory } from "./memory";
 import { summarizeLanguages, type LanguageSummary } from "./summary";
 import {
@@ -98,11 +99,30 @@ export function buildRunModel(run: Run): RunModel {
 export interface CostModel {
   rows: LanguageCostRow[];
   benchmarkRows: BenchmarkCostRow[];
+  // True when a provider has no host label: its capacity is not hardware-specific.
+  hasGenericHardware: boolean;
 }
 
 export function buildCostModel(runs: Run[], prices: PricesFile): CostModel {
-  return { rows: buildLanguageCostRows(runs, prices.providers), benchmarkRows: buildBenchmarkCostRows(prices) };
+  return {
+    rows: buildLanguageCostRows(runs, prices),
+    benchmarkRows: buildBenchmarkCostRows(prices),
+    hasGenericHardware: prices.providers.some((provider) => provider.host_label === undefined),
+  };
 }
 
 export const buildRunCostLine = (run: Run, prices: PricesFile | null): string | null =>
   prices === null ? null : buildRunCostText(run, prices);
+
+export interface HardwareModel {
+  languages: string[];
+  lang: string | null;
+  bars: HardwareBar[];
+}
+
+export function buildHardwareModel(runs: Run[], filters: Filters, requestedLang: string | null): HardwareModel {
+  const options = { scenario: filters.scenario, transport: filters.transport, includeExcluded: filters.includeExcluded };
+  const languages = getHardwareLanguages(runs, options);
+  const lang = pickLanguage(requestedLang, languages);
+  return { languages, lang, bars: lang === null ? [] : buildHardwareBars(runs, { ...options, lang }) };
+}

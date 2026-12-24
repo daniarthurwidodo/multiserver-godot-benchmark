@@ -113,3 +113,5 @@ thead th { background: var(--surface); position: sticky; top: 0; }
 .memory-block dd { margin: 0; font-variant-numeric: tabular-nums; }
 
 .run-cost { margin: 8px 0; font-weight: 600; }
+
+.cell-reason { display: block; color: var(--muted); font-size: 0.75rem; }

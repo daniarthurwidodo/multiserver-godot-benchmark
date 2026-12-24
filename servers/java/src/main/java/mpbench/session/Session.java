@@ -1,6 +1,7 @@
 package mpbench.session;
 
 import java.util.concurrent.atomic.AtomicLong;
+import mpbench.protocol.Packet;
 import mpbench.protocol.Protocol;
 import mpbench.transport.Conn;
 
@@ -9,10 +10,25 @@ final class Session {
     private final Conn conn;
     private final AtomicLong outSeq = new AtomicLong();
     private final AtomicLong lastSeen = new AtomicLong();
+    private final Reliability reliable;
 
-    Session(long id, Conn conn) {
+    /** The reliability layer is null when the scenario or the transport needs none. */
+    Session(long id, Conn conn, Reliability reliable) {
         this.id = id;
         this.conn = conn;
+        this.reliable = reliable;
+    }
+
+    Reliability reliable() {
+        return reliable;
+    }
+
+    /** Gives the packet its seq (and its ack fields on a reliable session). */
+    Packet stamp(Packet packet) {
+        if (reliable != null) {
+            return reliable.stamp(packet);
+        }
+        return packet.withSeq(nextSeq());
     }
 
     long id() {

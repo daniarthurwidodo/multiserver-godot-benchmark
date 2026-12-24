@@ -39,6 +39,7 @@ class Collector:
         self._bytes_out = 0
         self._errors = 0
         self._disconnects = 0
+        self._desyncs = 0
 
     @property
     def clients(self):
@@ -52,6 +53,10 @@ class Collector:
 
     def add_disconnect(self):
         self._disconnects += 1
+
+    def add_desync(self):
+        """Count a checksum or result mismatch between two players of a fighting match."""
+        self._desyncs += 1
 
     def record_proc(self, microseconds):
         self._proc.record(microseconds)
@@ -80,6 +85,7 @@ class Collector:
             "bytes_in": self._bytes_in,
             "bytes_out": self._bytes_out,
             "fanout_in": 0,
+            "desyncs": self._desyncs,
             "errors": self._errors,
             "disconnects": self._disconnects,
             "cpu_usec": sample.cpu_usec,

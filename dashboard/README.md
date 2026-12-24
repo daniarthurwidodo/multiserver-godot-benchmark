@@ -63,9 +63,44 @@ Without `prices.json`, the Cost page and the Cost link are hidden and no error s
 
 How the numbers are built:
 
-- Cost for 1,000 players = `monthly_usd` / (capacity / 1000). Capacity is the best valid 4 vCPU, UDP, echo run of the language. Echo is the one scenario that every language runs. Invalid, dirty and non-Linux runs are not used.
+- Server cost for 1,000 players = monthly price / (capacity / 1000). Capacity is the best valid 4 vCPU, UDP, echo run of the language. Echo is the one scenario that every language runs. Invalid, dirty and non-Linux runs are not used.
 - Benchmark cost = `machines` x `hourly_usd` x (hours + `setup_hours`), for the low, mid and high hours in `benchmark_plan`.
-- The run page shows the cost for 1,000 players when the run is 4 vCPU.
+- The run page shows the cost for 1,000 players when the run is 4 vCPU. It shows the server part and the bandwidth part.
+
+### Bandwidth (egress)
+
+Bandwidth is the data that the server sends to the internet. Inbound data is free. The benchmark runs on a private network, so the cost is an estimate from measured traffic.
+
+- Treat GB as GiB (1024^3 bytes) everywhere. The prices in `prices.json` use GiB.
+- Providers bill the bytes on the wire. Wire bytes for each client each second = `server_bytes_out_per_client_per_sec` + `server_packets_out_per_client_per_sec` x header bytes. Header bytes: 28 for UDP (IPv4 20 + UDP 8) and 52 for WebSocket (IPv4 20 + TCP 32). For WebSocket the real number is higher: TCP acks and small frames add bytes.
+- Example: an echo client with 1,260 application bytes and 20 packets each second sends 1,260 + 20 x 28 = 1,820 wire bytes each second.
+- If the packet rate is unknown (0 or missing), the page uses the application bytes and shows "application bytes only (lower bound)".
+- GiB each month = wire bytes x 1000 players x `hours_per_month` x 3600 / 1024^3.
+- Bandwidth cost = max(0, GiB - `included_gib`) x `usd_per_gib`. Total = server cost + bandwidth cost.
+- The traffic comes from the capacity step of the same run that gives the capacity. Unknown traffic or price shows "n/a", never 0.
+- The free `included_gib` applies to the traffic of 1,000 players. The server cost is a share of one instance. The two are not fully consistent: the cost of bandwidth is a rough estimate.
+- To edit a price, change the `egress` object of the provider: `included_gib`, `usd_per_gib`, `status`, `source_url`, `note`. A provider without `egress` shows "n/a".
+
+### Hardware labels and the home server
+
+Capacity depends on the hardware. Each run can have a `host_label` and a `cpu_model` (written by `bench`).
+
+- Set the label when you run: `MPBENCH_HOST=home-e5-2673v4 make baselines PROFILE=full FILTER=go-`. Without the variable the label is empty and the dashboard shows "unlabelled".
+- A provider with `host_label` in `prices.json` uses only the runs with the same label. If there is no such run, the page shows "n/a" and "no run on this hardware".
+- A provider without `host_label` uses any valid run. The page says that these numbers are not hardware-specific.
+- The Cost table shows the host label and the CPU model of the run that gives each capacity.
+- The Compare page has the chart "Capacity by hardware": one language, 4 vCPU, one bar for each label.
+
+The provider `home` has `"kind": "self-hosted"`. Fill in your numbers:
+
+1. Set `hardware_usd`, `lifetime_months`, `power_watts`, `electricity_usd_per_kwh`, `internet_monthly_usd` and `upload_mbit`. Set `ram_gib` if you know it.
+2. Change `status` to `estimate` and update `note`.
+3. Monthly cost = `hardware_usd` / `lifetime_months` + (`power_watts` / 1000) x `hours_per_month` x `electricity_usd_per_kwh` + `internet_monthly_usd`.
+4. If one of these numbers is `null`, the page shows "n/a" and names the missing field.
+5. There is no price for each GiB: the internet plan is flat. The page shows if the upload speed is enough: needed Mbit/s = wire bytes x 1000 x 8 / 1,000,000. It shows "enough" or "not enough" with the ratio, or "upload speed unknown".
+6. Check your ISP terms. A home plan can forbid servers or have a data cap.
+
+Pin the same number of threads on the Xeon as on the cloud: a cloud vCPU is one hyper-thread. The owner decides how to pin and writes it in the run notes.
 
 ## Live run progress
 

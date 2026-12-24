@@ -48,12 +48,17 @@ const BUILD_RANGES = {
 // Memory is unknown for this combination, to show "n/a" in the dashboard.
 const isMemoryUnknown = ({ lang, scenario }) => lang === "csharp" && scenario === "room";
 const memorySourceOf = (lang) => (lang === "lua" ? "process" : "cgroup");
+// Two hardware labels. The home server (old Xeon) has about half the capacity of the cloud host.
+const CLOUD_HARDWARE = { hostLabel: "aws-c7i", cpuModel: "Intel Xeon Platinum 8488C", capacityFactor: 1, cpuCount: 16, nameSuffix: "" };
+const HOME_HARDWARE = { hostLabel: "home-e5-2673v4", cpuModel: "Intel Xeon E5-2673 v4", capacityFactor: 0.55, cpuCount: 40, nameSuffix: "-home" };
+const HOME_LANGUAGES = ["go", "java", "rust"];
 const LINUX_HOST = { os: "linux", arch: "amd64", cpu_count: 16 };
 const DARWIN_HOST = { os: "darwin", arch: "arm64", cpu_count: 10 };
 const SCENARIO_FACTOR = { echo: 1, room: 0.6 };
 const TRANSPORT_FACTOR = { udp: 1, ws: 0.7 };
 // Bytes that the server sends to one client each second (UDP echo, and a 50-player room).
-const BYTES_OUT_PER_CLIENT = { echo: 1300, room: 60_000 };
+const BYTES_OUT_PER_CLIENT = { echo: 1260, room: 60_000 };
+const PACKETS_OUT_PER_CLIENT = 20;
 const BYTES_IN_PER_CLIENT = 1000;
 const SCENARIO_FANOUT = { echo: 1, room: 3 };
 
@@ -109,6 +114,7 @@ function buildStep(context, stepNumber, clients) {
     server_gc_pause_max_us: Math.round(spec.gcUs * (0.3 + load ** 3) * jitter(0.1)),
     server_bytes_out_per_client_per_sec: Math.round(BYTES_OUT_PER_CLIENT[scenario] * jitter(0.03)),
     server_bytes_in_per_client_per_sec: Math.round(BYTES_IN_PER_CLIENT * jitter(0.03)),
+    server_packets_out_per_client_per_sec: PACKETS_OUT_PER_CLIENT,
     passed,
     fail_reasons: passed ? "" : `p99 RTT ${(p99Us / 1000).toFixed(2)} ms above ${(RTT_LIMIT_US / 1000).toFixed(2)} ms`,
   };
@@ -140,10 +146,11 @@ function buildTimeline(run, startMs) {
   return rows;
 }
 
-function buildCombination(lang, scenario, transport, vcpu) {
+function buildCombination(lang, scenario, transport, vcpu, hardware = CLOUD_HARDWARE) {
   const spec = LANGUAGES[lang];
-  const baseCapacity = spec.capacity * (vcpu === 4 ? spec.scale4 : 1) * SCENARIO_FACTOR[scenario] * TRANSPORT_FACTOR[transport];
-  return { lang, scenario, transport, vcpu, spec, baseCapacity, unit: niceUnit(baseCapacity / STEP_COUNT_TARGET) };
+  const baseCapacity =
+    spec.capacity * (vcpu === 4 ? spec.scale4 : 1) * SCENARIO_FACTOR[scenario] * TRANSPORT_FACTOR[transport] * hardware.capacityFactor;
+  return { lang, scenario, transport, vcpu, spec, hardware, baseCapacity, unit: niceUnit(baseCapacity / STEP_COUNT_TARGET) };
 }
 
 // One entry per special case of the sample data.
@@ -167,14 +174,16 @@ function buildRun(combination, runIndex, runCounter) {
   const passedSteps = steps.filter((step) => step.passed);
   const startMs = FIRST_RUN_START_MS + runCounter * HOURS_BETWEEN_RUNS_MS;
   const run = {
-    run_name: `${combination.lang}-${combination.scenario}-${combination.transport}-${combination.vcpu}vcpu-r${runIndex}`,
+    run_name: `${combination.lang}-${combination.scenario}-${combination.transport}-${combination.vcpu}vcpu${combination.hardware.nameSuffix}-r${runIndex}`,
     started_at: new Date(startMs).toISOString(),
     lang: combination.lang, scenario: combination.scenario, transport: combination.transport, vcpu: combination.vcpu,
     commit: special.isDirty ? "3f9a1c2" : "8d41e07", dirty: special.isDirty, valid: !special.isInvalid,
     limit_found: !special.isLimitNotFound && steps.some((step) => !step.passed),
     capacity_clients: passedSteps.length > 0 ? passedSteps[passedSteps.length - 1].clients : 0,
-    host: special.isDarwin ? { os: "darwin", arch: "arm64", cpu_count: 10 } : { os: "linux", arch: "amd64", cpu_count: 16 },
+    host: special.isDarwin ? { os: "darwin", arch: "arm64", cpu_count: 10 } : { os: "linux", arch: "amd64", cpu_count: combination.hardware.cpuCount },
     server_command: combination.spec.command,
+    host_label: combination.hardware.hostLabel,
+    cpu_model: combination.hardware.cpuModel,
     server_mem_idle_bytes: isMemoryUnknown(combination) ? 0 : idleBytes,
     limits: { rtt_p99_us: RTT_LIMIT_US, error_rate: ERROR_RATE_LIMIT },
     steps, timeline: [],
@@ -196,6 +205,10 @@ function buildAllRuns() {
         }
       }
     }
+  }
+  for (const lang of HOME_LANGUAGES) {
+    const combination = buildCombination(lang, "echo", "udp", 4, HOME_HARDWARE);
+    for (let runIndex = 1; runIndex <= RUNS_PER_COMBINATION; runIndex += 1) runs.push(buildRun(combination, runIndex, runs.length));
   }
   return runs;
 }

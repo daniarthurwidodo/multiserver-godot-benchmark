@@ -20,7 +20,8 @@
         "status": "third-party",
         "source_url": "https://aws.amazon.com/ec2/pricing/on-demand/",
         "note": "First 100 GB each month is free. $0.09 is the first tier (up to 10 TB). Larger volumes cost less, so this is an upper bound."
-      }
+      },
+      "host_label": "aws-c7i"
     },
     {
       "id": "digitalocean",
@@ -39,7 +40,8 @@
         "status": "estimate",
         "source_url": "https://docs.digitalocean.com/products/billing/bandwidth",
         "note": "Transfer is pooled over all Droplets of the team. 5,000 GiB comes from a third-party list for this plan: check it. Overage is 0.01 USD per GiB."
-      }
+      },
+      "host_label": "do-c4"
     },
     {
       "id": "tencent",
@@ -58,7 +60,28 @@
         "status": "third-party",
         "source_url": "https://intl.cloud.tencent.com/document/product/213/39743",
         "note": "Pay by traffic, Virginia region. Hong Kong and Seoul cost 0.12. Real traffic can be 5 to 15 percent above the application data."
-      }
+      },
+      "host_label": "tencent-c6"
+    },
+    {
+      "id": "home",
+      "name": "Home server (Xeon E5-2673 v4)",
+      "kind": "self-hosted",
+      "host_label": "home-e5-2673v4",
+      "instance": "Xeon E5-2673 v4, 4 vCPU pinned",
+      "vcpu": 4,
+      "ram_gib": null,
+      "hourly_usd": null,
+      "monthly_usd": null,
+      "hardware_usd": null,
+      "lifetime_months": 36,
+      "power_watts": null,
+      "electricity_usd_per_kwh": null,
+      "internet_monthly_usd": null,
+      "upload_mbit": null,
+      "status": "unknown",
+      "source_url": "",
+      "note": "Fill in your own numbers. Monthly cost = hardware / lifetime + power + internet. A home plan may forbid servers or have a data cap: check your ISP terms."
     }
   ],
   "benchmark_plan": {

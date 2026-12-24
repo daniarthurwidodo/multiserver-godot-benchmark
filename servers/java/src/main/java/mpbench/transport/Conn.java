@@ -8,6 +8,11 @@ public interface Conn {
     /** Two Conn objects with equal keys are the same peer. */
     Object key();
 
+    /** True when the transport can lose or repeat packets (UDP). Then the session needs the reliability layer. */
+    default boolean isLossy() {
+        return false;
+    }
+
     /** Queues the packet for writing. A failed write goes to {@link Handler#onSendFailed}. */
     void send(byte[] data);
 

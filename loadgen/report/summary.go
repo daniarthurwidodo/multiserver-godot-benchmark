@@ -58,16 +58,19 @@ type StepSummary struct {
 	// server sends and receives each second for each client, from the server lines of the measured step. 0 = unknown.
 	ServerBytesOutPerClientPerSec float64
 	ServerBytesInPerClientPerSec  float64
-	HasMemPerClient               bool
-	Passed                        bool
-	Invalid                       bool
-	Reasons                       []string
+	// ServerPacketsOutPerClientPerSec is the same from packets_out of the server lines.
+	ServerPacketsOutPerClientPerSec float64
+	HasMemPerClient                 bool
+	Passed                          bool
+	Invalid                         bool
+	Reasons                         []string
 }
 
 type ServerSummary struct {
 	CPUPercent   float64
 	BytesOut     uint64
 	BytesIn      uint64
+	PacketsOut   uint64
 	Desyncs      uint64
 	MemPeakBytes uint64
 	MemSource    string
@@ -178,6 +181,7 @@ func (summary *StepSummary) attachServer(input StepInput) {
 		server.Desyncs += line.Desyncs
 		server.BytesOut += line.BytesOut
 		server.BytesIn += line.BytesIn
+		server.PacketsOut += line.PacketsOut
 		server.Errors += line.Errors
 		server.GCPauseMaxUs = max(server.GCPauseMaxUs, line.GCPauseMaxUs)
 		server.MemPeakBytes = max(server.MemPeakBytes, line.MemBytes)
@@ -207,6 +211,7 @@ func (summary *StepSummary) setBytesPerClientPerSec(serverMs int64) {
 	clientSeconds := float64(serverMs) / msPerSecond * float64(summary.Clients)
 	summary.ServerBytesOutPerClientPerSec = float64(summary.Server.BytesOut) / clientSeconds
 	summary.ServerBytesInPerClientPerSec = float64(summary.Server.BytesIn) / clientSeconds
+	summary.ServerPacketsOutPerClientPerSec = float64(summary.Server.PacketsOut) / clientSeconds
 }
 
 func (summary *StepSummary) judge(limits scenario.Limits) {

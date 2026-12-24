@@ -1,6 +1,12 @@
 -- Down steps for the migrations in migrations.go. Run the block of version N to go back to N-1.
 -- Run them by hand: the program only migrates up. SQLite 3.35 or newer is needed for DROP COLUMN.
 
+-- version 6 -> 5
+ALTER TABLE steps DROP COLUMN server_packets_out_per_client_per_sec;
+ALTER TABLE runs DROP COLUMN host_label;
+ALTER TABLE runs DROP COLUMN cpu_model;
+PRAGMA user_version = 5;
+
 -- version 5 -> 4
 ALTER TABLE steps DROP COLUMN server_bytes_in_per_client_per_sec;
 ALTER TABLE steps DROP COLUMN server_bytes_out_per_client_per_sec;

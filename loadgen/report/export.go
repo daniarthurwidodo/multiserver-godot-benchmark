@@ -54,6 +54,8 @@ type ExportRun struct {
 	LimitFound         bool         `json:"limit_found"`
 	CapacityClients    int64        `json:"capacity_clients"`
 	ServerMemIdleBytes int64        `json:"server_mem_idle_bytes"`
+	CPUModel           string       `json:"cpu_model"`
+	HostLabel          string       `json:"host_label"`
 	Host               ExportHost   `json:"host"`
 	ServerCommand      []string     `json:"server_command"`
 	Limits             ExportLimits `json:"limits"`
@@ -92,11 +94,12 @@ type ExportStep struct {
 	// MemSource is "cgroup" (a container number), "process" (not a container number) or "" (unknown).
 	MemSource string `json:"mem_source"`
 	// Server traffic for each client each second, header included. 0 = unknown.
-	ServerBytesOutPerClientPerSec float64 `json:"server_bytes_out_per_client_per_sec"`
-	ServerBytesInPerClientPerSec  float64 `json:"server_bytes_in_per_client_per_sec"`
-	ServerGCPauseMaxUs            int64   `json:"server_gc_pause_max_us"`
-	Passed                        bool    `json:"passed"`
-	FailReasons                   string  `json:"fail_reasons"`
+	ServerBytesOutPerClientPerSec   float64 `json:"server_bytes_out_per_client_per_sec"`
+	ServerBytesInPerClientPerSec    float64 `json:"server_bytes_in_per_client_per_sec"`
+	ServerPacketsOutPerClientPerSec float64 `json:"server_packets_out_per_client_per_sec"`
+	ServerGCPauseMaxUs              int64   `json:"server_gc_pause_max_us"`
+	Passed                          bool    `json:"passed"`
+	FailReasons                     string  `json:"fail_reasons"`
 	// The fighting fields are 0 for other scenarios. c2c is the client-to-client delay, proc the server relay time.
 	Desyncs   int64 `json:"desyncs"`
 	C2CP50Us  int64 `json:"c2c_p50_us"`
@@ -130,7 +133,8 @@ func ExportDatabase(dbPath string) (ExportFile, error) {
 		return ExportFile{}, err
 	}
 	rows, err := database.Query(`SELECT id, run_name, started_at, lang, scenario, transport, commit_hash,
-		is_dirty, is_valid, has_limit, capacity_clients, COALESCE(server_mem_idle_bytes, 0), config_json, env_json FROM runs ORDER BY started_at, id`)
+		is_dirty, is_valid, has_limit, capacity_clients, COALESCE(server_mem_idle_bytes, 0), config_json, env_json,
+		COALESCE(cpu_model, ''), COALESCE(host_label, '') FROM runs ORDER BY started_at, id`)
 	if err != nil {
 		return ExportFile{}, err
 	}
@@ -181,7 +185,7 @@ func scanRun(rows *sql.Rows) (ExportRun, int64, error) {
 	var runID int64
 	var configJSON, envJSON string
 	err := rows.Scan(&runID, &run.RunName, &run.StartedAt, &run.Lang, &run.Scenario, &run.Transport, &run.Commit,
-		&run.Dirty, &run.Valid, &run.LimitFound, &run.CapacityClients, &run.ServerMemIdleBytes, &configJSON, &envJSON)
+		&run.Dirty, &run.Valid, &run.LimitFound, &run.CapacityClients, &run.ServerMemIdleBytes, &configJSON, &envJSON, &run.CPUModel, &run.HostLabel)
 	if err != nil {
 		return run, 0, err
 	}
@@ -242,7 +246,7 @@ func exportSteps(database *sql.DB, runID int64) ([]ExportStep, error) {
 		packets_out, packets_in, loss_rate, errors, disconnects, loadgen_cpu_percent, server_cpu_percent,
 		COALESCE(server_mem_peak_bytes, 0), COALESCE(server_mem_per_client_bytes, 0), server_gc_pause_max_us, is_passed, fail_reasons,
 		desyncs, c2c_p50_us, c2c_p99_us, proc_p50_us, proc_p99_us, COALESCE(server_mem_source, ''),
-		COALESCE(server_bytes_out_per_client_per_sec, 0), COALESCE(server_bytes_in_per_client_per_sec, 0)
+		COALESCE(server_bytes_out_per_client_per_sec, 0), COALESCE(server_bytes_in_per_client_per_sec, 0), COALESCE(server_packets_out_per_client_per_sec, 0)
 		FROM steps WHERE run_id = ? ORDER BY step`, runID)
 	if err != nil {
 		return nil, err
@@ -255,7 +259,7 @@ func exportSteps(database *sql.DB, runID int64) ([]ExportStep, error) {
 			&step.RTTMaxUs, &step.PacketsOut, &step.PacketsIn, &step.LossRate, &step.Errors, &step.Disconnects,
 			&step.LoadgenCPUPercent, &step.ServerCPUPercent, &step.ServerMemPeakBytes, &step.ServerMemPerClientBytes, &step.ServerGCPauseMaxUs,
 			&step.Passed, &step.FailReasons, &step.Desyncs, &step.C2CP50Us, &step.C2CP99Us, &step.ProcP50Us, &step.ProcP99Us, &step.MemSource,
-			&step.ServerBytesOutPerClientPerSec, &step.ServerBytesInPerClientPerSec)
+			&step.ServerBytesOutPerClientPerSec, &step.ServerBytesInPerClientPerSec, &step.ServerPacketsOutPerClientPerSec)
 		if err != nil {
 			return nil, err
 		}

@@ -5,6 +5,7 @@ export const SCENARIOS = ["echo", "room", "fighting", "racing", "battle_royale"]
 export const TRANSPORTS = ["udp", "ws"] as const;
 export const BUILD_ENGINES = ["docker", "podman"] as const;
 export const MEM_SOURCES = ["cgroup", "process", ""] as const;
+export const PROVIDER_KINDS = ["cloud", "self-hosted"] as const;
 export const PRICE_STATUSES = ["third-party", "estimate", "unknown"] as const;
 export const PROGRESS_STATES = ["running", "finished", "failed"] as const;
 export const TIMELINE_SOURCES = ["loadgen", "server"] as const;
@@ -13,6 +14,7 @@ export type Scenario = (typeof SCENARIOS)[number];
 export type Transport = (typeof TRANSPORTS)[number];
 export type BuildEngine = (typeof BUILD_ENGINES)[number];
 export type MemSource = (typeof MEM_SOURCES)[number];
+export type ProviderKind = (typeof PROVIDER_KINDS)[number];
 export type PriceStatus = (typeof PRICE_STATUSES)[number];
 export type ProgressState = (typeof PROGRESS_STATES)[number];
 export type TimelineSource = (typeof TIMELINE_SOURCES)[number];
@@ -50,6 +52,7 @@ export interface Step {
   // Optional: bytes that the server sends to and gets from one client each second. 0 = unknown.
   server_bytes_out_per_client_per_sec?: number;
   server_bytes_in_per_client_per_sec?: number;
+  server_packets_out_per_client_per_sec?: number;
   server_gc_pause_max_us: number;
   passed: boolean;
   fail_reasons: string;
@@ -85,6 +88,9 @@ export interface Run {
   server_command: string[];
   // Optional, 0 = unknown.
   server_mem_idle_bytes?: number;
+  // Optional: from MPBENCH_HOST ("" = unknown) and the CPU of the server host.
+  host_label?: string;
+  cpu_model?: string;
   limits: Limits;
   steps: Step[];
   timeline: TimelinePoint[];
@@ -158,7 +164,7 @@ export interface CloudProvider {
   name: string;
   instance: string;
   vcpu: number;
-  ram_gib: number;
+  ram_gib: number | null;
   hourly_usd: number | null;
   monthly_usd: number | null;
   status: PriceStatus;
@@ -166,6 +172,16 @@ export interface CloudProvider {
   note: string;
   // Optional: a provider without it shows bandwidth as n/a.
   egress?: EgressPrice;
+  // Optional. The runs of this hardware give the capacity of this provider.
+  host_label?: string;
+  // Optional: "self-hosted" uses the fields below instead of monthly_usd. Default is "cloud".
+  kind?: ProviderKind;
+  hardware_usd?: number | null;
+  lifetime_months?: number | null;
+  power_watts?: number | null;
+  electricity_usd_per_kwh?: number | null;
+  internet_monthly_usd?: number | null;
+  upload_mbit?: number | null;
 }
 
 export interface BenchmarkPlan {

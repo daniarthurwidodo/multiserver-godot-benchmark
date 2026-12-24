@@ -214,6 +214,6 @@ A language with one thread of execution uses several processes on a 4 vCPU conta
 
 - With `n` above 1, the first process is the launcher. It starts `n` worker processes of the same program with `-processes 1`. The launcher does no network work. It stops the workers on SIGTERM and exits when one worker exits.
 - Worker `i` (0 to `n`−1) listens on UDP port `udp + i` and WebSocket port `ws + i`. It writes its metrics to `<metrics>.<i>` (for example `server.jsonl.0`). It sets `lang` and `scenario` as usual.
-- Players of different workers are never in the same match. The load generator picks the worker: client N uses `targets[N mod length]`. A room has players of one worker only.
+- Players of different workers are never in the same match. The load generator picks the worker: client N uses `targets[N mod length]`. In the fighting scenario the two bots of one match are pair K (K = N div 2) and both use `targets[K mod length]`, so a match never splits over two workers. A room has players of one worker only.
 - The launcher starts workers 1 to `n`−1 first. It starts worker 0 when the others answer `/healthz`. So `/healthz` of worker 0 means that all workers are ready.
 - The report merges the files `server.jsonl.0` to `server.jsonl.<n-1>` by line number: counters, `clients`, GC fields and histograms add up. `cpu_usec` and `mem_bytes` with `mem_source` = `cgroup` take the largest value, because all workers read the same cgroup.

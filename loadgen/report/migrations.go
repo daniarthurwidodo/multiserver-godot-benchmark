@@ -45,6 +45,11 @@ var migrations = [][]string{
 		"ALTER TABLE steps ADD COLUMN server_bytes_out_per_client_per_sec REAL NOT NULL DEFAULT 0",
 		"ALTER TABLE steps ADD COLUMN server_bytes_in_per_client_per_sec REAL NOT NULL DEFAULT 0",
 	},
+	{ // version 6: the hardware of a run ("" means unknown) and the server packets for each client (0 means unknown).
+		"ALTER TABLE steps ADD COLUMN server_packets_out_per_client_per_sec REAL NOT NULL DEFAULT 0",
+		"ALTER TABLE runs ADD COLUMN cpu_model TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE runs ADD COLUMN host_label TEXT NOT NULL DEFAULT ''",
+	},
 }
 
 // migrate runs every step above the version of the database, in one transaction.

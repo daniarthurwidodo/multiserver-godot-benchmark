@@ -32,8 +32,24 @@ func TestStepBytesPerClientPerSecondFromServerLines(t *testing.T) {
 
 	wantOut := float64(trafficBytesOut) / float64(summary.Clients) // one second for each line, three lines, three seconds
 	wantIn := float64(trafficBytesIn) / float64(summary.Clients)
+	if summary.ServerPacketsOutPerClientPerSec != 0 {
+		t.Fatalf("lines without packets_out must give 0, got %f", summary.ServerPacketsOutPerClientPerSec)
+	}
 	if math.Abs(summary.ServerBytesOutPerClientPerSec-wantOut) > trafficTolerance || math.Abs(summary.ServerBytesInPerClientPerSec-wantIn) > trafficTolerance {
 		t.Fatalf("out %f in %f, want %f and %f", summary.ServerBytesOutPerClientPerSec, summary.ServerBytesInPerClientPerSec, wantOut, wantIn)
+	}
+}
+
+func TestStepPacketsOutPerClientPerSecondFromServerLines(t *testing.T) {
+	server := trafficServerLines(trafficClients)
+	for index := range server {
+		server[index].PacketsOut = trafficBytesIn
+	}
+
+	summary := SummarizeStep(StepInput{Load: goodLoadLines(), Server: server, Limits: testLimits, CPUCount: testCPUCount})
+
+	if want := float64(trafficBytesIn) / float64(summary.Clients); math.Abs(summary.ServerPacketsOutPerClientPerSec-want) > trafficTolerance {
+		t.Fatalf("packets out %f, want %f", summary.ServerPacketsOutPerClientPerSec, want)
 	}
 }
 

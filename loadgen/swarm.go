@@ -20,11 +20,12 @@ type Swarm struct {
 	started int
 	// joinLock makes the two joins of a fighting pair follow each other.
 	joinLock sync.Mutex
+	dial     dialFunc
 }
 
 func NewSwarm(ctx context.Context, config scenario.Config, collector *metrics.Collector) *Swarm {
 	swarmCtx, cancel := context.WithCancel(ctx)
-	return &Swarm{config: config, metrics: collector, ctx: swarmCtx, cancel: cancel}
+	return &Swarm{config: config, metrics: collector, ctx: swarmCtx, cancel: cancel, dial: dial}
 }
 
 // Add starts count more bots. Bot number N uses target N mod the number of targets.
@@ -48,19 +49,27 @@ func (swarm *Swarm) Add(count int) {
 	}
 }
 
-// addPairs starts count pairs of fighting bots. A pair uses the target of its number.
-// The clients of a fighting scenario are players: the scenario file allows an even number only.
+// addPairs starts count pairs of fighting bots.
 func (swarm *Swarm) addPairs(count int) {
 	for range count {
-		settings := botConfig{
-			transport:  swarm.config.Transport,
-			target:     swarm.config.Targets[swarm.started/protocol.FightingPlayers%len(swarm.config.Targets)],
-			scenarioID: protocol.ScenarioFighting,
-		}
-		pair := newPairRunner(settings, swarm.metrics, &swarm.joinLock)
-		swarm.started += protocol.FightingPlayers
+		pair := swarm.newPair()
 		swarm.bots.Go(func() { pair.run(swarm.ctx) })
 	}
+}
+
+// newPair makes the runner of the next pair. Pair K uses targets[K mod length] for both bots,
+// so a match never splits over two server processes. The clients of a fighting scenario are players.
+func (swarm *Swarm) newPair() *pairRunner {
+	pairNumber := swarm.started / protocol.FightingPlayers
+	settings := botConfig{
+		transport:  swarm.config.Transport,
+		target:     swarm.config.Targets[pairNumber%len(swarm.config.Targets)],
+		scenarioID: protocol.ScenarioFighting,
+	}
+	pair := newPairRunner(settings, swarm.metrics, &swarm.joinLock)
+	pair.dial = swarm.dial
+	swarm.started += protocol.FightingPlayers
+	return pair
 }
 
 // Stop ends all bots and waits for them.

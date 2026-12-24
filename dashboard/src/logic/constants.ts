@@ -37,7 +37,17 @@ export const MONEY_DECIMALS = 2;
 export const UNIT_PRICE_DECIMALS = 4;
 export const PRICE_NOT_SET_TEXT = "price not set";
 export const BANDWIDTH_NOTE =
-  "Bandwidth counts only data that the server sends to the internet. Echo traffic is small: games with broadcast (room) send much more. The benchmark itself runs on a private network in one region: no internet traffic. GB means GiB (1024^3 bytes).";
+  "Bandwidth counts only data that the server sends to the internet. Echo traffic is small: games with broadcast (room) send much more. The benchmark itself runs on a private network in one region: no internet traffic. GB means GiB (1024^3 bytes). The bytes include the IP and transport headers (28 bytes for each UDP packet, 52 for each WebSocket packet). TCP acks and small frames make the real number for WebSocket higher.";
+export const MBIT_DECIMALS = 2;
+export const RATIO_DECIMALS = 1;
+export const BITS_PER_BYTE = 8;
+export const BITS_PER_MBIT = 1_000_000;
+// Header bytes that a provider bills on top of the application bytes: IPv4 + UDP, and IPv4 + TCP with options.
+export const WIRE_HEADER_BYTES: Record<Transport, number> = { udp: 28, ws: 52 };
+export const APPLICATION_BYTES_LABEL = "application bytes only (lower bound)";
+export const NO_HARDWARE_RUN_TEXT = "no run on this hardware";
+export const NO_COST_RUN_TEXT = "no valid 4 vCPU UDP echo run";
+export const UNLABELLED_HOST_TEXT = "unlabelled";
 export const COST_DISCLAIMER = "Estimate. One server instance. Mac and Docker Desktop runs are for development only.";
 export const NO_PRICES_TEXT = "No prices.json found. Add public/data/prices.json to see the cost views.";
 export const NOT_AVAILABLE_TEXT = "n/a";

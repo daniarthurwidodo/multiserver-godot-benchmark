@@ -82,6 +82,7 @@ class CollectorTest(unittest.TestCase):
         collector.add_packet_out(31)
         collector.add_error()
         collector.add_disconnect()
+        collector.add_desync()
         collector.record_proc(7)
         line = collector.flush()
         self.assertEqual(
@@ -89,7 +90,7 @@ class CollectorTest(unittest.TestCase):
         )
         self.assertEqual((line["packets_in"], line["bytes_in"]), (2, 30))
         self.assertEqual((line["packets_out"], line["bytes_out"]), (1, 31))
-        self.assertEqual((line["errors"], line["disconnects"], line["fanout_in"]), (1, 1, 0))
+        self.assertEqual((line["errors"], line["disconnects"], line["fanout_in"], line["desyncs"]), (1, 1, 0, 1))
         self.assertEqual(line["proc_us"], {"max": 7, "b": [[7, 1]]})
         second = collector.flush()
         self.assertEqual((second["packets_in"], second["errors"], second["clients"]), (0, 0, 2))
@@ -100,7 +101,7 @@ class CollectorTest(unittest.TestCase):
         line = self.make_collector().flush()
         fields = (
             "ts_ms interval_ms source lang scenario clients packets_in packets_out bytes_in bytes_out "
-            "fanout_in errors disconnects cpu_usec mem_bytes mem_source heap_bytes gc_count "
+            "fanout_in desyncs errors disconnects cpu_usec mem_bytes mem_source heap_bytes gc_count "
             "gc_pause_max_us gc_pause_total_us"
         ).split()
         self.assertEqual(list(line), fields)

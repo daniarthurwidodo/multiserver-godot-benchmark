@@ -533,8 +533,12 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 | T2.11 | Live run progress: `bench run` writes `progress.json`; the dashboard shows it | Loadgen and dashboard agents | Done, one check open | Both parts pass their tests. The panel was checked with faked files. A real `bench run` check waits for the baselines. |
 | T2.13 | RAM usage in the dashboard: idle, peak and per client, in the run page, compare charts and the live panel | Loadgen and dashboard agents | Done (tests and sample data; real data after the baselines) | Export fields `server_mem_idle_bytes`, `server_mem_peak_bytes`, `server_mem_per_client_bytes`, `mem_source`; progress field `server_mem_bytes` |
 | T2.14 | Cost in the dashboard: provider prices (AWS, DigitalOcean, Tencent), cost per 1,000 players per month, cost of the benchmark | Dashboard agent | Done | Page `#/cost`. Data in `dashboard/public/data/prices.json`. Tencent price is not set. All prices are estimates. |
+| T2.15 | Server traffic for each client in the export (`server_bytes_out_per_client_per_sec`, `..._in_...`) | Loadgen agent | Done | Migration v5. Measured from the server metric lines after warm-up. |
+| T2.16 | Bandwidth cost (internet egress) in the cost views | Dashboard agent | In progress | Prices: AWS 100 GiB free then 0.09 USD per GiB; DigitalOcean pooled transfer then 0.01 USD per GiB; Tencent 0.075 USD per GiB (Virginia). All third-party, to check. |
+| T2.17 | Record `cpu_model` and `host_label` (`MPBENCH_HOST`) for each run | Loadgen agent | In progress | Needed to compare hardware |
+| T2.18 | Home server (Xeon E5-2673 v4) as a host in the dashboard comparison, with its own cost model and an upload-speed check | Dashboard agent | To do | Needs real runs on that machine. Owner fills hardware, power, electricity and ISP numbers in `prices.json`. |
 | T2.9 | Multi-process mode for Node.js, Lua and Python on 4 vCPU (and report merge of the process metrics files) | Orchestrator, then 3 language developers | In progress | SPEC section 6 "Several processes" and the report merge (`loadgen/report/merge.go`, tested) are done. The launchers in the three servers start after the single-process servers pass E2E. |
-| T2.8 | Baseline runs, 1 vCPU and 4 vCPU, seven languages | Orchestrator | To do | `make baselines` (42 scenario files from `scenarios/make_baselines.py`). Starts after T2.9. One run at a time. A Mac gives dev-only numbers. |
+| T2.8 | Baseline runs, 1 vCPU and 4 vCPU, seven languages | Orchestrator | Dev smoke done, real runs to do | `make baselines` (42 scenario files from `scenarios/make_baselines.py`). Starts after T2.9. One run at a time. A Mac gives dev-only numbers. |
 
 ### M2 to M6
 
@@ -552,10 +556,10 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 | --- | --- | --- | --- | --- |
 | T3.1 | Write the reliability and fighting rules, the constants and `desyncs` in the SPEC and `protocol/` | Orchestrator | Done | SPEC sections "Reliability" and "Fighting flow"; `fighting_players`, `tick_hz`, event kinds, `AddDesync` |
 | T3.2 | UDP reliability, matchmaking, input relay and checksums in the Go server | Go agent | Done | Unit tests with a 5% loss fake (AC4) pass; manual check through a lossy proxy passes. Explicit ack event (5 bytes) for a late resend: `ack_bits` covers 32 packets only. Real Docker check waits for the baselines. |
-| T3.3 | Fighting bots in the load generator (inputs 60 Hz, checksums, client-to-client delay, `proc_p99_us` limit, `desyncs` in the report and the merge) | Loadgen agent | Done, real check open | Tested with fakes (5% loss, pairing, migration v3, explicit ack, session from the first server packet). Bots report client-to-client delay in `rtt_us`. Real check needs T3.2. |
-| T3.4 | E2E tests: reliability under loss, match flow, checksums, results | Test writer | In progress | Written from the SPEC only, so the same suite runs on all seven servers. |
-| T3.5 | The other six servers get reliability and fighting | Language agents | To do | After the Go server passes T3.4 |
-| T3.6 | Godot client: fighting scene with rollback, native and web | Godot agent | To do | AC5, AC14 |
+| T3.3 | Fighting bots in the load generator (inputs 60 Hz, checksums, client-to-client delay, `proc_p99_us` limit, `desyncs` in the report and the merge) | Loadgen agent | Done, first real check passed (Go, UDP, 20 to 60 players on a Mac, 0 desyncs, relay p99 0.2 ms) | Tested with fakes (5% loss, pairing, migration v3, explicit ack, session from the first server packet). Bots report client-to-client delay in `rtt_us`. Real check needs T3.2. |
+| T3.4 | E2E tests: reliability under loss, match flow, checksums, results | Test writer | Done | 13 fighting tests (22 with subtests) pass on a local Go binary. Written from the SPEC only. Docker run of the Go image: with T3.5. |
+| T3.5 | The other six servers get reliability and fighting | Language agents | In progress | Six agents, one folder each. Acceptance: whole E2E suite on the image. |
+| T3.6 | Godot client: fighting scene with rollback, native and web | Godot agent | In progress | AC5, AC14. Rollback client, headless bot mode, web build. Checks: two headless clients on the Go image over UDP, WS, 5% loss and mixed UDP/WS. |
 | T3.7 | Fighting runs on 1 vCPU and 4 vCPU (AC9) | Orchestrator | To do | One run at a time |
 
 

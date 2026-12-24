@@ -1,4 +1,4 @@
-import { BUILD_ENGINES, MEM_SOURCES, PRICE_STATUSES, PROGRESS_STATES, SCENARIOS, TIMELINE_SOURCES, TRANSPORTS, type PricesFile, type RunProgress, type RunsFile } from "./types";
+import { BUILD_ENGINES, MEM_SOURCES, PRICE_STATUSES, PROVIDER_KINDS, PROGRESS_STATES, SCENARIOS, TIMELINE_SOURCES, TRANSPORTS, type PricesFile, type RunProgress, type RunsFile } from "./types";
 
 export class DataValidationError extends Error {}
 
@@ -97,6 +97,7 @@ const stepCheck = objectOf({
   server_mem_per_client_bytes: optional(finiteNumber),
   server_bytes_out_per_client_per_sec: optional(finiteNumber),
   server_bytes_in_per_client_per_sec: optional(finiteNumber),
+  server_packets_out_per_client_per_sec: optional(finiteNumber),
   mem_source: optional(oneOf(MEM_SOURCES)),
   server_gc_pause_max_us: finiteNumber,
   passed: flag,
@@ -132,6 +133,8 @@ const runCheck = objectOf({
   host: hostCheck,
   server_command: arrayOf(text),
   server_mem_idle_bytes: optional(finiteNumber),
+  host_label: optional(text),
+  cpu_model: optional(text),
   limits: limitsCheck,
   steps: arrayOf(stepCheck),
   timeline: arrayOf(timelinePointCheck),
@@ -204,12 +207,20 @@ const providerCheck = objectOf({
   name: text,
   instance: text,
   vcpu: finiteNumber,
-  ram_gib: finiteNumber,
+  ram_gib: nullable(finiteNumber),
   hourly_usd: nullable(finiteNumber),
   monthly_usd: nullable(finiteNumber),
   status: oneOf(PRICE_STATUSES),
   source_url: text,
   note: text,
+  host_label: optional(text),
+  kind: optional(oneOf(PROVIDER_KINDS)),
+  hardware_usd: optional(nullable(finiteNumber)),
+  lifetime_months: optional(nullable(finiteNumber)),
+  power_watts: optional(nullable(finiteNumber)),
+  electricity_usd_per_kwh: optional(nullable(finiteNumber)),
+  internet_monthly_usd: optional(nullable(finiteNumber)),
+  upload_mbit: optional(nullable(finiteNumber)),
   egress: optional(
     objectOf({
       included_gib: finiteNumber,

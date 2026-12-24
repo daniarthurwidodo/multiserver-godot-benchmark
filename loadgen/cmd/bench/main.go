@@ -5,6 +5,9 @@
 //	bench export [-db reports/benchmark.db] [-out runs.json]
 //	bench build <language> [-engine docker|podman] [-db reports/benchmark.db] [-root .]
 //
+// The environment variable MPBENCH_HOST names the machine of a run (letters, digits, "-", "_" and ".", at most
+// 40 characters). The report and the export show it with the CPU model.
+//
 // bench run writes a small JSON file each second (the -progress flag) for the dashboard. It has the state,
 // the step, the clients and the last p99. -progress "" turns it off. The environment variable
 // MPBENCH_QUEUE="3/42" (index/total) adds the place of the run in a batch.
@@ -45,7 +48,7 @@ const (
 	serverLogName     = "server.log"
 	// idleSettleTime gives the server time to write metrics lines with no clients. The report takes idle memory from them.
 	idleSettleTime = 3 * time.Second
-	usage          = "usage: bench run [-out dir] [-db file] [-progress file] <scenario.json> | bench report [-db file] <run folder> | bench export [-db file] [-out runs.json] | bench build <language> [-engine docker|podman] [-db file] [-root dir]"
+	usage          = "usage: bench run [-out dir] [-db file] [-progress file] <scenario.json> (env MPBENCH_HOST=<label> names the machine) | bench report [-db file] <run folder> | bench export [-db file] [-out runs.json] | bench build <language> [-engine docker|podman] [-db file] [-root dir]"
 )
 
 func main() {
@@ -164,6 +167,7 @@ type runSetup struct {
 	progress      *progressWriter
 	dir           string
 	serverCommand []string
+	env           report.Env
 }
 
 func prepareRunDir(outDir string, config scenario.Config, setup runSetup) (runSetup, error) {
@@ -183,7 +187,7 @@ func prepareRunDir(outDir string, config scenario.Config, setup runSetup) (runSe
 	if err := report.WriteJSON(filepath.Join(runDir, report.FileEnv), env); err != nil {
 		return runSetup{}, err
 	}
-	setup.dir, setup.serverCommand = runDir, command
+	setup.dir, setup.serverCommand, setup.env = runDir, command, env
 	return setup, nil
 }
 
@@ -207,7 +211,7 @@ func executeRun(ctx context.Context, config scenario.Config, setup runSetup) err
 		return err
 	}
 	defer writer.Close()
-	slog.Info("run started", "dir", setup.dir)
+	slog.Info("run started", "dir", setup.dir, "cpu_model", setup.env.CPUModel, "host_label", setup.env.HostLabel)
 	options := loadgen.RampOptions{Writer: writer, OnStep: setup.progress.StepStarted, OnLine: setup.progress.LineWritten}
 	return loadgen.RunRamp(ctx, config, options)
 }

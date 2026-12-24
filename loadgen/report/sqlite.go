@@ -66,10 +66,10 @@ func insertRun(transaction *sql.Tx, run *Run) (int64, error) {
 	}
 	result, err := transaction.Exec(
 		`INSERT INTO runs (run_name, started_at, lang, scenario, transport, commit_hash, is_dirty, is_valid,
-		  has_limit, capacity_clients, server_mem_idle_bytes, config_json, env_json)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		  has_limit, capacity_clients, server_mem_idle_bytes, config_json, env_json, cpu_model, host_label)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		run.Env.RunID, run.Env.StartedAt, run.Config.Lang, run.Config.Scenario, run.Config.Transport,
-		run.Env.Commit, run.Env.Dirty, run.Valid, run.LimitFound, run.CapacityClients, run.IdleMemBytes, string(configJSON), string(envJSON))
+		run.Env.Commit, run.Env.Dirty, run.Valid, run.LimitFound, run.CapacityClients, run.IdleMemBytes, string(configJSON), string(envJSON), run.Env.CPUModel, run.Env.HostLabel)
 	if err != nil {
 		return 0, err
 	}
@@ -83,14 +83,14 @@ func insertSteps(transaction *sql.Tx, runID int64, steps []StepSummary) error {
 			  packets_out, packets_in, loss_rate, errors, disconnects, loadgen_cpu_percent, server_cpu_percent,
 			  server_mem_peak_bytes, server_mem_per_client_bytes, server_gc_pause_max_us, is_passed, fail_reasons,
 			  desyncs, c2c_p50_us, c2c_p99_us, proc_p50_us, proc_p99_us, server_mem_source,
-			  server_bytes_out_per_client_per_sec, server_bytes_in_per_client_per_sec)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			  server_bytes_out_per_client_per_sec, server_bytes_in_per_client_per_sec, server_packets_out_per_client_per_sec)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			runID, step.Step, step.Clients, step.Seconds, step.RTTP50Us, step.RTTP95Us, step.RTTP99Us, step.RTTMaxUs,
 			step.PacketsOut, step.PacketsIn, step.LossRate, step.Errors, step.Disconnect, step.LoadgenCPU,
 			step.Server.CPUPercent, step.Server.MemPeakBytes, step.MemPerClientBytes, step.Server.GCPauseMaxUs, step.Passed,
 			strings.Join(step.Reasons, "; "),
 			step.Desyncs, step.C2CP50Us(), step.C2CP99Us(), step.RelayProcP50Us, step.RelayProcP99Us, step.Server.MemSource,
-			step.ServerBytesOutPerClientPerSec, step.ServerBytesInPerClientPerSec)
+			step.ServerBytesOutPerClientPerSec, step.ServerBytesInPerClientPerSec, step.ServerPacketsOutPerClientPerSec)
 		if err != nil {
 			return err
 		}

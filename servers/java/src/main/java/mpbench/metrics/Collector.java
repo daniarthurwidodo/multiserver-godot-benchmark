@@ -21,6 +21,7 @@ public final class Collector {
     private final LongAdder packetsOut = new LongAdder();
     private final LongAdder bytesIn = new LongAdder();
     private final LongAdder bytesOut = new LongAdder();
+    private final LongAdder desyncs = new LongAdder();
     private final LongAdder errors = new LongAdder();
     private final LongAdder disconnects = new LongAdder();
     private final Histogram proc = new Histogram();
@@ -37,6 +38,11 @@ public final class Collector {
 
     public void addError() {
         errors.increment();
+    }
+
+    /** Counts a checksum or result mismatch between two players of a fighting match. */
+    public void addDesync() {
+        desyncs.increment();
     }
 
     public void addDisconnect() {
@@ -73,6 +79,7 @@ public final class Collector {
                 .put("bytes_in", bytesIn.sumThenReset())
                 .put("bytes_out", bytesOut.sumThenReset())
                 .put("fanout_in", 0L)
+                .put("desyncs", desyncs.sumThenReset())
                 .put("errors", errors.sumThenReset())
                 .put("disconnects", disconnects.sumThenReset())
                 .put("cpu_usec", sample.cpuUsec())

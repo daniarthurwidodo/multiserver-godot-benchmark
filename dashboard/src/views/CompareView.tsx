@@ -1,6 +1,7 @@
 import { CapacityMemoryCharts } from "../components/CapacityMemoryCharts";
 import { ExclusionNotice } from "../components/ExclusionNotice";
 import { FilterBar } from "../components/FilterBar";
+import { HardwareCapacityChart } from "../components/HardwareCapacityChart";
 import { LanguageLineChart } from "../components/LanguageLineChart";
 import { LogScaleToggle } from "../components/LogScaleToggle";
 import { DevBanner, EmptyNotice } from "../components/Notices";
@@ -50,6 +51,7 @@ export function CompareView({ runs, filters, filterState }: CompareViewProps) {
           );
           })}
           <CapacityMemoryCharts memory={model.memory} />
+          <HardwareCapacityChart runs={runs} filters={filters} />
         </>
       )}
     </section>

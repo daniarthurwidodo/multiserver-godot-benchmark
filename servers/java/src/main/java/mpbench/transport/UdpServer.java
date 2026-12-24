@@ -101,6 +101,11 @@ public final class UdpServer {
         }
 
         @Override
+        public boolean isLossy() {
+            return true;
+        }
+
+        @Override
         public void send(byte[] data) {
             ByteBuf content = channel.alloc().directBuffer(data.length).writeBytes(data);
             channel.writeAndFlush(new DatagramPacket(content, remote)).addListener(future -> {

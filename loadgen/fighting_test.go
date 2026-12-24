@@ -522,3 +522,32 @@ func TestPairStartsWhenWelcomeIsLost(t *testing.T) {
 		t.Fatalf("fanout_in %d, want a full match", line.FanoutIn)
 	}
 }
+
+func TestFightingPairsUseOneTargetForBothBots(t *testing.T) {
+	targets := []string{"t0", "t1", "t2"}
+	config := scenario.Config{
+		Scenario: "fighting", Transport: scenario.TransportUDP, Targets: targets,
+		Load: scenario.Load{MsgPerSec: protocol.TickHz},
+	}
+	var dialed []string
+	swarm := NewSwarm(context.Background(), config, newTestCollector())
+	swarm.dial = func(_ context.Context, _, target string) (link, error) {
+		dialed = append(dialed, target)
+		return &discardLink{}, nil
+	}
+
+	for pairNumber := range 2 * len(targets) {
+		dialed = nil
+		pair := swarm.newPair()
+		bots, err := pair.openPlayers(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		bots.close()
+
+		want := targets[pairNumber%len(targets)]
+		if len(dialed) != protocol.FightingPlayers || dialed[0] != want || dialed[1] != want {
+			t.Fatalf("pair %d dialed %v, want both bots on %s", pairNumber, dialed, want)
+		}
+	}
+}

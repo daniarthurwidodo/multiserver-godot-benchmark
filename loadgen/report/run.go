@@ -32,6 +32,8 @@ type Env struct {
 	OS            string   `json:"os"`
 	Arch          string   `json:"arch"`
 	CPUCount      int      `json:"cpu_count"`
+	CPUModel      string   `json:"cpu_model"`
+	HostLabel     string   `json:"host_label"`
 	GoVersion     string   `json:"go_version"`
 	Commit        string   `json:"commit"`
 	Dirty         bool     `json:"dirty"`
@@ -46,7 +48,7 @@ func CaptureEnv(runID, startedAt string, serverCommand []string) Env {
 	}
 	return Env{
 		RunID: runID, StartedAt: startedAt, OS: runtime.GOOS, Arch: runtime.GOARCH,
-		CPUCount: runtime.NumCPU(), GoVersion: runtime.Version(), Commit: commit,
+		CPUCount: runtime.NumCPU(), CPUModel: readCPUModel(), HostLabel: hostLabelFromEnv(), GoVersion: runtime.Version(), Commit: commit,
 		Dirty: isWorkingTreeDirty(), ServerCommand: serverCommand,
 	}
 }
