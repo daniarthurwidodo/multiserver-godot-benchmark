@@ -1,11 +1,12 @@
 """Reads the configuration and connects all modules. Only this module knows them all."""
 
 import asyncio
+import itertools
 from dataclasses import asdict, dataclass
 from typing import Callable
 
 from mpbench.app.config import Config
-from mpbench.games import Echo, Room
+from mpbench.games import DesyncCounter, Echo, Fighting, Room
 from mpbench.match import Game, PlayerOutput
 from mpbench.matchmaking import Matchmaker
 from mpbench.protocol import applog, constants
@@ -15,15 +16,30 @@ from mpbench.transport import WsServer, listen_udp
 
 
 @dataclass(frozen=True)
+class GameParts:
+    """What one new match needs from the server."""
+
+    output: PlayerOutput
+    desyncs: DesyncCounter
+    match_id: int
+
+
+@dataclass(frozen=True)
 class ScenarioSetup:
-    build: Callable[[PlayerOutput], Game]
+    build: Callable[[GameParts], Game]
     players_per_match: int
 
 
 # A new scenario needs one line here and one file in games.
 SCENARIO_SETUPS = {
-    constants.SCENARIO_ECHO: ScenarioSetup(build=Echo, players_per_match=1),
-    constants.SCENARIO_ROOM: ScenarioSetup(build=Room, players_per_match=constants.ROOM_SIZE),
+    constants.SCENARIO_ECHO: ScenarioSetup(build=lambda parts: Echo(parts.output), players_per_match=1),
+    constants.SCENARIO_ROOM: ScenarioSetup(
+        build=lambda parts: Room(parts.output), players_per_match=constants.ROOM_SIZE
+    ),
+    constants.SCENARIO_FIGHTING: ScenarioSetup(
+        build=lambda parts: Fighting(parts.output, parts.desyncs, parts.match_id),
+        players_per_match=constants.FIGHTING_PLAYERS,
+    ),
 }
 
 
@@ -31,7 +47,7 @@ def find_scenario(name):
     """Return (scenario ID, setup). Raise ValueError when the server cannot run the scenario."""
     scenario = constants.SCENARIO_IDS.get(name)
     if scenario not in SCENARIO_SETUPS:
-        raise ValueError(f"scenario {name!r} is not available")
+        raise ValueError(f'unknown scenario "{name}": use echo, room or fighting')
     return scenario, SCENARIO_SETUPS[scenario]
 
 
@@ -41,7 +57,12 @@ async def run(config, stop):
     applog.info("server starting", config=asdict(config))
     collector = Collector(config.lang, config.scenario)
     sessions = Manager(scenario, collector)
-    sessions.set_listener(Matchmaker(lambda: setup.build(sessions), setup.players_per_match, collector))
+    match_ids = itertools.count(1)
+
+    def make_game():
+        return setup.build(GameParts(sessions, collector, next(match_ids)))
+
+    sessions.set_listener(Matchmaker(make_game, setup.players_per_match, collector))
     writer = LineWriter(config.metrics_path)
     udp_server = ws_server = None
     try:
@@ -58,6 +79,7 @@ async def run(config, stop):
 async def _serve_until_stopped(stop, sessions, collector, writer):
     background = [
         asyncio.create_task(sessions.run_sweeper()),
+        asyncio.create_task(sessions.run_reliability()),
         asyncio.create_task(collector.run(writer)),
     ]
     await stop.wait()

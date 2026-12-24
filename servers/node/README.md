@@ -14,10 +14,10 @@ This server runs the echo and room broadcast scenarios. It behaves like the Go r
 | --- | --- |
 | `src/app` | Reads the flags, makes all objects, starts and stops the server |
 | `src/transport` | UDP and WebSocket. It knows nothing about sessions. |
-| `src/session` | Sessions, idle timeout, packet checks, `server_proc_us` |
+| `src/session` | Sessions, idle timeout, packet checks, `server_proc_us`, UDP reliability (`reliability.js`: acks, resends, 64-seq window) |
 | `src/matchmaking` | Puts players in matches |
 | `src/match` | Runs the game of one match |
-| `src/games` | The rules of each scenario (`echo`, `room`) |
+| `src/games` | The rules of each scenario (`echo`, `room`, `fighting`) |
 | `src/protocol`, `src/metrics`, `src/applog` | Shared base: codec, metrics, JSON logs |
 
 Allowed imports: `session` uses `transport`. `matchmaking` uses `session` and `match`. `games` uses `match`.
@@ -36,7 +36,7 @@ The image build fails when a unit test fails.
 
 ## Flags
 
-`-lang` (default `node`), `-scenario echo|room`, `-udp`, `-ws`, `-metrics`, `-log-level debug|info|warn|error`, `-processes <n>` (default 1, from 1 to 64).
+`-lang` (default `node`), `-scenario echo|room|fighting`, `-udp`, `-ws`, `-metrics`, `-log-level debug|info|warn|error`, `-processes <n>` (default 1, from 1 to 64).
 Use one or two dashes. Use a space or `=` before the value.
 
 ## Several processes
@@ -52,6 +52,12 @@ Example with 4 processes on 4 vCPU. The server uses UDP 9000-9003, WebSocket 910
 
 The launcher passes SIGTERM and SIGINT to the workers. It waits 5 s, then it sends SIGKILL. It exits 0.
 When a worker exits by itself, the launcher stops the others, logs one ERROR line and exits 1.
+
+## Reliability and fighting
+
+Only the `fighting` scenario uses the UDP reliability layer. Echo and room packets keep the ack fields at 0. WebSocket sessions skip the layer.
+One timer runs every 10 ms and visits only the sessions that have a resend or an ack to do. No packet has its own timer.
+The `fighting` game relays inputs, compares checksums and results, and counts `desyncs` in the metrics line.
 
 ## Notes
 

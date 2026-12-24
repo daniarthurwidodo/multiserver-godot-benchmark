@@ -105,6 +105,8 @@ public sealed class UdpServer : IDisposable
     {
         public Remote Remote { get; } = remote;
 
+        public bool IsLossy => true;
+
         public void Send(ReadOnlySpan<byte> data) => socket.SendTo(data, SocketFlags.None, address);
 
         public void Close()

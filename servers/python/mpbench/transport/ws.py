@@ -26,6 +26,8 @@ IDLE_SWEEP_INTERVAL_S = 1
 class WsPeer:
     """One WebSocket connection. A writer task sends the queued packets, so `send` never waits."""
 
+    is_lossy = False
+
     def __init__(self, connection, handler):
         self._connection = connection
         self._handler = handler

@@ -31,7 +31,7 @@ def parse_flags(arguments):
     parser = FlagParser(prog="server", allow_abbrev=False)
     for name, default, help_text in (
         ("lang", DEFAULT_LANG, "language label in the metrics"),
-        ("scenario", DEFAULT_SCENARIO, "scenario to run: echo or room"),
+        ("scenario", DEFAULT_SCENARIO, "scenario to run: echo, room or fighting"),
         ("udp", DEFAULT_UDP_ADDRESS, "UDP listen address"),
         ("ws", DEFAULT_WS_ADDRESS, "WebSocket listen address"),
         ("metrics", DEFAULT_METRICS_PATH, "metrics file"),

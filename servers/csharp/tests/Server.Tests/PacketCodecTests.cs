@@ -88,6 +88,17 @@ public class PacketCodecTests
         Assert.Equal(Constants.JoinPayloadBytes, root.GetProperty("join_payload_bytes").GetInt32());
         Assert.Equal(Constants.RoomSize, root.GetProperty("room_size").GetInt32());
         Assert.Equal(Constants.RoomSenderBytes, root.GetProperty("room_sender_bytes").GetInt32());
+        Assert.Equal(Constants.FightingPlayers, root.GetProperty("fighting_players").GetInt32());
+        Assert.Equal(Constants.InputRedundancyMax, root.GetProperty("input_redundancy_max").GetInt32());
+        Assert.Equal(Constants.RetransmitMs, root.GetProperty("retransmit_ms").GetInt32());
+        Assert.Equal(Constants.RetransmitAttempts, root.GetProperty("retransmit_attempts").GetInt32());
+        Assert.Equal(Constants.AckDelayMs, root.GetProperty("ack_delay_ms").GetInt32());
+        Assert.Equal(Constants.Xorshift32Seed, root.GetProperty("xorshift32_seed").GetUInt32());
+        var kinds = root.GetProperty("event_kinds");
+        Assert.Equal((int)EventKind.MatchStart, kinds.GetProperty("match_start").GetInt32());
+        Assert.Equal((int)EventKind.Checksum, kinds.GetProperty("checksum").GetInt32());
+        Assert.Equal((int)EventKind.Desync, kinds.GetProperty("desync").GetInt32());
+        Assert.Equal((int)EventKind.Ack, kinds.GetProperty("ack").GetInt32());
         Assert.Equal(Constants.FlagReliable, root.GetProperty("flags").GetProperty("reliable").GetInt32());
         Assert.Equal(Constants.FlagFragment, root.GetProperty("flags").GetProperty("fragment").GetInt32());
         foreach (var type in root.GetProperty("message_types").EnumerateObject())

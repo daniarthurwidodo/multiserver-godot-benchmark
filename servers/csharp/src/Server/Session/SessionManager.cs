@@ -8,7 +8,7 @@ using MpBench.Transport;
 namespace MpBench.Session;
 
 // Owns the player sessions. It checks every packet before a game sees it.
-public sealed class SessionManager : ITransportHandler
+public sealed partial class SessionManager : ITransportHandler
 {
     public const int MaxSessions = 200_000;
     public static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(30);
@@ -22,6 +22,7 @@ public sealed class SessionManager : ITransportHandler
     private readonly Scenario scenario;
     private readonly Collector collector;
     private readonly int maxSessions;
+    private readonly bool useReliable;
     private readonly RateLimitedLog rejected = new();
     private readonly ConcurrentDictionary<uint, PlayerSession> byId = new();
     private readonly ConcurrentDictionary<Remote, PlayerSession> byRemote = new();
@@ -35,14 +36,19 @@ public sealed class SessionManager : ITransportHandler
         this.scenario = scenario;
         this.collector = collector;
         this.maxSessions = maxSessions;
+        useReliable = ReliableScenarios.Contains(scenario);
     }
+
+    // The clock of the reliability layer, in Stopwatch ticks. A test can replace it.
+    public Func<long> ReliabilityClock { get; init; } = Stopwatch.GetTimestamp;
 
     public void SetListener(ISessionListener value) => listener = value;
 
     public void OnPacket(IConn from, ReadOnlySpan<byte> data, long recvAt)
     {
-        collector.AddPacketIn(data.Length);
         var error = PacketCodec.Decode(data, out var packet);
+        if (error == PacketError.None && IsDuplicate(from, packet)) return;
+        collector.AddPacketIn(data.Length);
         if (error != PacketError.None)
         {
             Reject(ReasonInvalidPrefix + PacketErrors.Describe(error), from, "bytes", data.Length);
@@ -120,7 +126,7 @@ public sealed class SessionManager : ITransportHandler
                 return existing;
             }
             if (sessionCount >= maxSessions) return null;
-            var created = new PlayerSession(AllocateId(), from);
+            var created = new PlayerSession(AllocateId(), from, NewReliability(from));
             byId[created.Id] = created;
             byRemote[from.Remote] = created;
             Interlocked.Increment(ref sessionCount);
@@ -155,24 +161,27 @@ public sealed class SessionManager : ITransportHandler
             return;
         }
         found.Touch();
+        if (HandleAckEvent(found, packet)) return;
         listener.OnPacket(found.Id, packet, recvAt);
     }
 
     private void Send(PlayerSession target, in Packet packet, long recvAt)
     {
         long procUs = recvAt == 0 ? 0 : Clock.MicrosSince(recvAt);
-        var outgoing = packet with
-        {
-            Version = Constants.Version,
-            Session = target.Id,
-            Seq = target.NextSeq(),
-            ServerProcUs = (uint)Math.Clamp(procUs, 0, uint.MaxValue),
-        };
+        var outgoing = packet with { Version = Constants.Version, Session = target.Id };
+        outgoing = target.Reliability is null ? outgoing with { Seq = target.NextSeq() } : target.Reliability.Stamp(outgoing);
+        outgoing = outgoing with { ServerProcUs = (uint)Math.Clamp(procUs, 0, uint.MaxValue) };
         if (recvAt != 0) collector.RecordProc(procUs);
+        Write(target, outgoing);
+    }
+
+    // Encodes the packet, sends it and counts it. A resend uses it too.
+    private void Write(PlayerSession target, in Packet packet)
+    {
         Span<byte> wire = stackalloc byte[Constants.MaxPacketBytes];
         try
         {
-            var error = PacketCodec.Encode(outgoing, wire, out int length);
+            var error = PacketCodec.Encode(packet, wire, out int length);
             if (error != PacketError.None) throw new InvalidOperationException(PacketErrors.Describe(error));
             target.Conn.Send(wire[..length]);
             collector.AddPacketOut(length);

@@ -9,26 +9,45 @@ const ECHO_ID: u8 = 1;
 const ROOM_ID: u8 = 2;
 const JOIN_TIME: u64 = 1_000_000;
 
-struct FakeConn {
+pub(super) struct FakeConn {
     remote: SocketAddr,
+    is_lossy: bool,
     sent: Mutex<Vec<Vec<u8>>>,
     closed: AtomicBool,
 }
 
 impl FakeConn {
-    fn new(port: u16) -> Arc<FakeConn> {
-        let remote: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
-        Arc::new(FakeConn { remote, sent: Mutex::new(Vec::new()), closed: AtomicBool::new(false) })
+    /// A UDP-like connection.
+    pub(super) fn new(port: u16) -> Arc<FakeConn> {
+        FakeConn::with_loss(port, true)
     }
 
-    fn sent_packets(&self) -> Vec<Packet> {
+    pub(super) fn with_loss(port: u16, is_lossy: bool) -> Arc<FakeConn> {
+        let remote: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
+        Arc::new(FakeConn { remote, is_lossy, sent: Mutex::new(Vec::new()), closed: AtomicBool::new(false) })
+    }
+
+    pub(super) fn sent_packets(&self) -> Vec<Packet> {
         self.sent.lock().unwrap().iter().map(|wire| protocol::decode(wire).unwrap()).collect()
+    }
+
+    pub(super) fn take_packets(&self) -> Vec<Packet> {
+        let wires = std::mem::take(&mut *self.sent.lock().unwrap());
+        wires.iter().map(|wire| protocol::decode(wire).unwrap()).collect()
+    }
+
+    pub(super) fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::Relaxed)
     }
 }
 
 impl Conn for FakeConn {
     fn remote(&self) -> SocketAddr {
         self.remote
+    }
+
+    fn is_lossy(&self) -> bool {
+        self.is_lossy
     }
 
     fn send(&self, data: Vec<u8>) -> io::Result<()> {
@@ -244,7 +263,7 @@ fn sweeper_removes_only_idle_sessions() {
 fn ids_skip_zero_and_ids_in_use_after_a_wrap() {
     let mut tables = Tables { next_id: u32::MAX - 1, ..Tables::default() };
     let conn = as_conn(&FakeConn::new(1));
-    let in_use = Arc::new(Session { id: 1, conn, out_seq: AtomicU32::new(0), last_seen: AtomicI64::new(0) });
+    let in_use = Arc::new(Session { id: 1, conn, out_seq: AtomicU32::new(0), last_seen: AtomicI64::new(0), reliable: None });
     tables.by_id.insert(1, in_use);
     assert_eq!(allocate_id(&mut tables), u32::MAX);
     assert_eq!(allocate_id(&mut tables), 2);

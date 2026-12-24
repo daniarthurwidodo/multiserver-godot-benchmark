@@ -6,6 +6,7 @@ import io.netty.util.concurrent.DefaultThreadFactory;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -14,6 +15,7 @@ import mpbench.match.Match;
 import mpbench.matchmaking.Matchmaker;
 import mpbench.metrics.Collector;
 import mpbench.metrics.LineWriter;
+import mpbench.protocol.Protocol;
 import mpbench.protocol.Scenario;
 import mpbench.session.Manager;
 import mpbench.transport.EventLoops;
@@ -30,6 +32,8 @@ public final class ServerApp {
     private static final int UDP_THREADS = 1;
     private static final int ACCEPT_THREADS = 1;
     private static final long TICK_SECONDS = 1;
+    /** Half of the ack delay of the protocol: an ack event is never more than this late. */
+    private static final long RELIABILITY_TICK_MILLIS = Protocol.ACK_DELAY_MS / 2;
     private static final long SHUTDOWN_QUIET_MILLIS = 0;
     private static final long SHUTDOWN_TIMEOUT_MILLIS = 2000;
 
@@ -51,7 +55,8 @@ public final class ServerApp {
         Scenario scenario = Scenario.fromName(config.scenario());
         ScenarioSetup setup = scenario == null ? null : ScenarioSetup.of(scenario);
         if (setup == null) {
-            throw new IllegalArgumentException("scenario \"" + config.scenario() + "\" is not available");
+            throw new IllegalArgumentException(
+                    "unknown scenario \"" + config.scenario() + "\": use echo, room or fighting");
         }
         Log.info("server starting", "lang", config.lang(), "scenario", config.scenario(), "udp", config.udp(),
                 "ws", config.ws(), "metrics", config.metrics(), "transport", EventLoops.name());
@@ -71,8 +76,10 @@ public final class ServerApp {
         collector = new Collector(new Collector.Labels(config.lang(), config.scenario()));
         sessions = new Manager(scenario, collector);
         SessionOutput output = new SessionOutput(sessions);
+        AtomicLong matchCount = new AtomicLong();
         sessions.setListener(new Matchmaker(
-                () -> Match.start(setup.build().apply(output), gameGroup.next()),
+                () -> Match.start(setup.build().apply(new ScenarioSetup.GameParts(
+                        output, collector::addDesync, matchCount.incrementAndGet())), gameGroup.next()),
                 setup.playersPerMatch(), collector));
         try {
             udpServer = UdpServer.listen(Addresses.parse(config.udp()), sessions, udpGroup);
@@ -84,6 +91,16 @@ public final class ServerApp {
         }
         scheduler.scheduleAtFixedRate(this::sweepIdleSessions, TICK_SECONDS, TICK_SECONDS, TimeUnit.SECONDS);
         scheduler.scheduleAtFixedRate(this::writeMetricsLine, TICK_SECONDS, TICK_SECONDS, TimeUnit.SECONDS);
+        scheduler.scheduleWithFixedDelay(this::pollReliableSessions, RELIABILITY_TICK_MILLIS, RELIABILITY_TICK_MILLIS,
+                TimeUnit.MILLISECONDS);
+    }
+
+    private void pollReliableSessions() {
+        try {
+            sessions.pollReliable();
+        } catch (RuntimeException error) {
+            Log.error("reliability poll failed", "error", error.toString());
+        }
     }
 
     private void sweepIdleSessions() {

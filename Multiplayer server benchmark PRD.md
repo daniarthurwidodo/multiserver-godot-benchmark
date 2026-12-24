@@ -559,7 +559,7 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 | T3.3 | Fighting bots in the load generator (inputs 60 Hz, checksums, client-to-client delay, `proc_p99_us` limit, `desyncs` in the report and the merge) | Loadgen agent | Done, first real check passed (Go, UDP, 20 to 60 players on a Mac, 0 desyncs, relay p99 0.2 ms) | Tested with fakes (5% loss, pairing, migration v3, explicit ack, session from the first server packet). Bots report client-to-client delay in `rtt_us`. Real check needs T3.2. |
 | T3.4 | E2E tests: reliability under loss, match flow, checksums, results | Test writer | Done | 13 fighting tests (22 with subtests) pass on a local Go binary. Written from the SPEC only. Docker run of the Go image: with T3.5. |
 | T3.5 | The other six servers get reliability and fighting | Language agents | In progress | Six agents, one folder each. Acceptance: whole E2E suite on the image. |
-| T3.6 | Godot client: fighting scene with rollback, native and web | Godot agent | In progress | AC5, AC14. Rollback client, headless bot mode, web build. Checks: two headless clients on the Go image over UDP, WS, 5% loss and mixed UDP/WS. |
+| T3.6 | Godot client: fighting scene with rollback, native and web | Godot agent | Done (Go server only) | Rollback client, headless bot mode, web build. Passed on the Go image: UDP, WS, 5% loss (4 repeats), 25% loss, mixed UDP/WS, and the web page in headless Chromium against a native bot. Open for AC5: signed checklist and video. Open for AC14: Chrome and Firefox. Other six servers: run `fight_check.gd` against each image. |
 | T3.7 | Fighting runs on 1 vCPU and 4 vCPU (AC9) | Orchestrator | To do | One run at a time |
 
 
@@ -651,6 +651,8 @@ A reviewer subagent read all the M1 code. A finding is closed only after a check
 | Docker | The Go image uses the floating tag `golang:1.27` and runs as root. | Open: pin the version before M6 |
 | Docker | The scenario files use published ports and `--cpus 1`. The PRD says to use the host network and `--cpuset-cpus`. | Open: use both on the Linux test machine (Docker Desktop on a Mac has no host network) |
 | Dashboard | The dashboard had a stability-run view (1 hour, AC13). The test is removed. | Closed (T2.12) |
+| Lua | LuaJIT 2.1.0-beta3 on arm64 compiled 32-bit loads at odd offsets wrongly once a loop was hot. Packets came out garbled after about 56 rounds. Echo and room tests did not run hot enough to show it. | `codec.lua` now moves the field bytes with `ffi.copy` and an aligned scratch array. 20,000-round test added. Open: check x86-64 on the Linux host. | Fixed on arm64, open on x86-64 |
+| E2E | Some E2E runs fail once while other agents build (port in use, 20 s start limit, 17 load average). Rust and C# each failed once and then passed. | Run the suite on a quiet machine for the milestone check. Port clash: harness picks free ports, but another process took one. | Open (flaky under load) |
 | Dashboard | The rerun flag cannot tell the runs of one set from older runs of the same combination. | Open: add `run_group` to the run |
 | Dashboard | The data contract does not say that `loss_rate` and `error_rate` are fractions (0.01 is 1 %). | Open: write it in `protocol/SPEC.md` |
 | Dashboard | Idle memory and memory for each client (AC15) are not shown. | Open: M3 |

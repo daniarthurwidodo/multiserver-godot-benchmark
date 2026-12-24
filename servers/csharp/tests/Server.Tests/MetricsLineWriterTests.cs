@@ -8,7 +8,7 @@ public class MetricsLineWriterTests
     private static readonly string[] RequiredFields =
     [
         "ts_ms", "interval_ms", "source", "lang", "scenario", "clients", "packets_in", "packets_out", "bytes_in", "bytes_out",
-        "fanout_in", "errors", "disconnects", "cpu_usec", "mem_bytes", "mem_source", "heap_bytes", "gc_count",
+        "fanout_in", "desyncs", "errors", "disconnects", "cpu_usec", "mem_bytes", "mem_source", "heap_bytes", "gc_count",
         "gc_pause_max_us", "gc_pause_total_us",
     ];
 
@@ -21,6 +21,7 @@ public class MetricsLineWriterTests
         collector.AddPacketIn(40);
         collector.AddPacketOut(31);
         collector.AddError();
+        collector.AddDesync();
         collector.RecordProc(37);
         using (var writer = new MetricsLineWriter(path))
         {
@@ -36,6 +37,7 @@ public class MetricsLineWriterTests
         Assert.Equal(2, first.RootElement.GetProperty("clients").GetInt64());
         Assert.Equal(40, first.RootElement.GetProperty("bytes_in").GetInt64());
         Assert.Equal(1, first.RootElement.GetProperty("errors").GetInt64());
+        Assert.Equal(1, first.RootElement.GetProperty("desyncs").GetInt64());
         Assert.Equal(37, first.RootElement.GetProperty("proc_us").GetProperty("max").GetInt64());
         Assert.Equal(37, first.RootElement.GetProperty("proc_us").GetProperty("b")[0][0].GetInt32());
         using var second = JsonDocument.Parse(lines[1]);

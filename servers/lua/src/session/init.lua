@@ -5,8 +5,13 @@ local transport = require("transport")
 local codec = require("protocol.codec")
 local constants = require("protocol.constants")
 local log = require("protocol.log")
+local reliability = require("session.reliability")
 
 local TYPE = constants.TYPE
+local EVENT = constants.EVENT
+local RELIABLE_SCENARIOS = { [constants.SCENARIO.FIGHTING] = true }
+local ACK_EVENT_PAYLOAD = string.char(EVENT.ACK)
+local ACK_EVENT_SEQ_BYTES = 4
 local NANOS_PER_MICRO = 1000
 local NANOS_PER_MS = 1e6
 local IDLE_TIMEOUT_NS = 30 * 1000 * NANOS_PER_MS
@@ -35,6 +40,7 @@ local function remote_text(from)
 end
 
 -- options (optional): max_sessions, clock (returns monotonic nanoseconds).
+-- Sessions of a reliable scenario (fighting) on UDP use the reliability layer. Call poll_reliable every 10 ms.
 function session.new(scenario, collector, options)
   options = options or {}
   return setmetatable({
@@ -50,6 +56,9 @@ function session.new(scenario, collector, options)
     next_id = 0,
     incoming = codec.new_packet(),
     welcome = codec.new_packet(),
+    ack_event = codec.new_packet(),
+    uses_reliability = RELIABLE_SCENARIOS[scenario] == true,
+    reliable_sessions = {},
   }, Manager)
 end
 
@@ -117,6 +126,10 @@ end
 
 local function create_session(self, from, recv_at)
   local created = { id = allocate_id(self), conn = from:detach(), out_seq = 0, last_seen = recv_at }
+  if self.uses_reliability and from.is_lossy then
+    created.reliable = reliability.new(self.clock)
+    self.reliable_sessions[created.id] = created
+  end
   self.by_id[created.id] = created
   index_remote(self, created)
   self.count = self.count + 1
@@ -151,6 +164,23 @@ function Manager:handle_join(from, packet, recv_at)
   self:send_to(joined, welcome, recv_at)
 end
 
+local function ack_event_seq(payload)
+  return codec.read_u32(payload, 2)
+end
+
+-- A client ack event of a UDP session. The game never sees it.
+-- The payload is the kind byte alone, or the kind byte and the seq that the server can release.
+function Manager:handle_ack_event(found, packet, from)
+  if not found.reliable or packet.type ~= TYPE.EVENT or packet.payload:byte(1) ~= EVENT.ACK then return false end
+  local seq_bytes = #packet.payload - 1
+  if seq_bytes == ACK_EVENT_SEQ_BYTES then
+    found.reliable:release(ack_event_seq(packet.payload))
+  elseif seq_bytes ~= 0 then
+    self:reject_packet("ack event payload is not valid", from, "session", found.id, "bytes", #packet.payload)
+  end
+  return true
+end
+
 function Manager:handle_session_packet(from, packet, recv_at)
   local found = self.by_id[packet.session]
   if not found then
@@ -161,13 +191,23 @@ function Manager:handle_session_packet(from, packet, recv_at)
     return self:reject_packet("session used from another remote", from, "session", packet.session)
   end
   found.last_seen = recv_at
+  if self:handle_ack_event(found, packet, from) then return end
   self.listener:on_packet(found.id, packet, recv_at)
+end
+
+-- Read the ack fields of a packet of a reliable session. A duplicate counts as nothing: no packets_in, no error.
+function Manager:is_duplicate(from, packet)
+  if not self.uses_reliability or packet.type == TYPE.JOIN then return false end
+  local found = self.by_id[packet.session]
+  if not found or not found.reliable or not is_same_remote(found.conn, from) then return false end
+  return not found.reliable:on_receive(packet)
 end
 
 -- from is a peer of the transport. data is a pointer that the caller reuses, so decode copies what it needs.
 function Manager:on_packet(from, data, length, recv_at)
-  self.collector:add_packet_in(length)
   local packet, err = codec.decode(data, length, self.incoming)
+  if packet and self:is_duplicate(from, packet) then return end
+  self.collector:add_packet_in(length)
   if not packet then return self:reject_packet(invalid_packet_reason(err), from, "bytes", length) end
   if packet.type == TYPE.JOIN then return self:handle_join(from, packet, recv_at) end
   self:handle_session_packet(from, packet, recv_at)
@@ -189,13 +229,8 @@ local function stamp_processing_time(self, packet, recv_at)
   self.collector:record_proc(micros)
 end
 
--- Send a packet to one session. recv_at is the arrival time of the packet that caused it, or 0.
-function Manager:send_to(target, packet, recv_at)
-  packet.version = constants.VERSION
-  packet.session = target.id
-  target.out_seq = (target.out_seq + 1) % constants.TWO_POW_32
-  packet.seq = target.out_seq
-  stamp_processing_time(self, packet, recv_at)
+-- Encode the packet, send it and count it. A resend uses it too.
+function Manager:write(target, packet)
   local length, err = codec.encode(out_buffer, packet)
   local sent
   if length then sent, err = target.conn:send(ffi.string(out_buffer, length)) end
@@ -205,6 +240,25 @@ function Manager:send_to(target, packet, recv_at)
     return
   end
   self.collector:add_packet_out(length)
+end
+
+local function stamp_sequence(target, packet)
+  if target.reliable then
+    target.reliable:stamp(packet)
+    return
+  end
+  target.out_seq = (target.out_seq + 1) % constants.TWO_POW_32
+  packet.seq = target.out_seq
+  packet.ack, packet.ack_bits = 0, 0
+end
+
+-- Send a packet to one session. recv_at is the arrival time of the packet that caused it, or 0.
+function Manager:send_to(target, packet, recv_at)
+  packet.version = constants.VERSION
+  packet.session = target.id
+  stamp_sequence(target, packet)
+  stamp_processing_time(self, packet, recv_at)
+  self:write(target, packet)
 end
 
 -- PlayerOutput of the games.
@@ -223,6 +277,7 @@ function Manager:remove(target)
   if self.by_id[target.id] ~= target then return end
   self.by_id[target.id] = nil
   unindex_remote(self, target)
+  self.reliable_sessions[target.id] = nil
   self.count = self.count - 1
   self.collector:add_clients(-1)
   self.collector:add_disconnect()
@@ -239,6 +294,33 @@ function Manager:remove_idle()
     if candidate.last_seen < cutoff then idle[#idle + 1] = candidate end
   end
   for _, candidate in ipairs(idle) do self:remove(candidate) end
+end
+
+local function send_ack_event(self, target, payload)
+  local packet = self.ack_event
+  packet.type, packet.flags, packet.payload = TYPE.EVENT, 0, payload
+  self:send_to(target, packet, 0)
+end
+
+-- Resend reliable packets, send ack events and end sessions that got no ack.
+function Manager:service(target)
+  local result = target.reliable:poll()
+  if not result then return end
+  if result.expired then
+    log.warn("session ended: reliable packet not acknowledged", "session", target.id, "remote", remote_text(target.conn))
+    self:remove(target)
+    return
+  end
+  for _, packet in ipairs(result.resends) do self:write(target, packet) end
+  for _, seq in ipairs(result.explicit_acks) do
+    send_ack_event(self, target, ACK_EVENT_PAYLOAD .. codec.u32_bytes(seq))
+  end
+  if result.send_ack then send_ack_event(self, target, ACK_EVENT_PAYLOAD) end
+end
+
+-- Call it every 10 ms.
+function Manager:poll_reliable()
+  for _, target in pairs(self.reliable_sessions) do self:service(target) end
 end
 
 function Manager:session_count()

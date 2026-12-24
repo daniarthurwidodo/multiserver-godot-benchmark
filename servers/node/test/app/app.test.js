@@ -129,8 +129,8 @@ test('a closed WebSocket ends the session in the metrics', async () => {
 });
 
 test('an unknown scenario stops the start with an error', async () => {
-  await assert.rejects(() => startTestApp('nope'), /scenario "nope" is not available/);
-  await assert.rejects(() => startTestApp('fighting'), /scenario "fighting" is not available/);
+  await assert.rejects(() => startTestApp('nope'), /unknown scenario "nope": use echo, room or fighting/);
+  await assert.rejects(() => startTestApp('racing'), /unknown scenario "racing": use echo, room or fighting/);
 });
 
 test('a busy port stops the start with the reason', async () => {

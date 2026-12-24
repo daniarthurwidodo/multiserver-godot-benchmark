@@ -27,6 +27,11 @@ class UdpPeer {
   }
 
   close() {}
+
+  /** A UDP peer can lose packets: the reliability layer applies. */
+  get isLossy() {
+    return true;
+  }
 }
 
 export class UdpServer {

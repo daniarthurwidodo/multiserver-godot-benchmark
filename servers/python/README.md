@@ -2,6 +2,8 @@
 
 CPython 3.13, `asyncio` and `websockets`. The modules are the packages in `mpbench/`. See `protocol/SPEC.md` section 6.
 
+The scenarios are `echo`, `room` and `fighting`. The `fighting` scenario uses the UDP reliability layer (`mpbench/session/reliability.py`).
+
 ## Build and test
 
 Build from the repository root. The build runs the unit tests.

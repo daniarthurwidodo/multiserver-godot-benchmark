@@ -13,27 +13,16 @@ local RESERVED_FLAGS = bit.bnot(constants.ALLOWED_FLAGS)
 
 assert(ffi.abi("le"), "the codec reads the header with native byte order: it needs a little-endian CPU")
 
-if not pcall(ffi.typeof, "mpbench_header") then
-  ffi.cdef([[
-    typedef struct __attribute__((packed)) {
-      uint8_t version;
-      uint8_t type;
-      uint8_t flags;
-      uint32_t session;
-      uint32_t seq;
-      uint32_t ack;
-      uint32_t ack_bits;
-      uint32_t client_time_lo;
-      uint32_t client_time_hi;
-      uint32_t server_proc_us;
-    } mpbench_header;
-  ]])
-end
-assert(ffi.sizeof("mpbench_header") == HEADER_BYTES, "header struct must have 31 bytes")
-
-local READ_HEADER = ffi.typeof("const mpbench_header*")
-local WRITE_HEADER = ffi.typeof("mpbench_header*")
+-- The 7 u32 fields start at byte 3, so each one has an odd offset. LuaJIT 2.1 on arm64 compiles a 32-bit load or
+-- store at such an offset wrong once a loop is hot. The codec moves the 28 bytes with ffi.copy and reads and
+-- writes the fields in an aligned scratch array.
+local FIELDS_OFFSET = 3
+local FIELD_COUNT = 7
+local FIELDS_BYTES = FIELD_COUNT * 4
 local BYTES = ffi.typeof("const uint8_t*")
+local WRITE_BYTES = ffi.typeof("uint8_t*")
+local SESSION, SEQ, ACK, ACK_BITS, CLIENT_TIME_LO, CLIENT_TIME_HI, SERVER_PROC_US = 0, 1, 2, 3, 4, 5, 6
+local fields = ffi.new("uint32_t[?]", FIELD_COUNT)
 
 local codec = {}
 
@@ -79,20 +68,19 @@ end
 function codec.decode(data, length, packet)
   if length < HEADER_BYTES then return nil, ERR.TOO_SHORT end
   if length > MAX_PACKET_BYTES then return nil, ERR.TOO_LARGE end
-  local header = ffi.cast(READ_HEADER, data)
+  local bytes = ffi.cast(BYTES, data)
   local payload_length = length - HEADER_BYTES
-  local err = validate_fields(header.version, header.type, header.flags, payload_length)
+  local err = validate_fields(bytes[0], bytes[1], bytes[2], payload_length)
   if err then return nil, err end
-  packet.version = header.version
-  packet.type = header.type
-  packet.flags = header.flags
-  packet.session = header.session
-  packet.seq = header.seq
-  packet.ack = header.ack
-  packet.ack_bits = header.ack_bits
-  packet.client_time_lo = header.client_time_lo
-  packet.client_time_hi = header.client_time_hi
-  packet.server_proc_us = header.server_proc_us
+  packet.version, packet.type, packet.flags = bytes[0], bytes[1], bytes[2]
+  ffi.copy(fields, bytes + FIELDS_OFFSET, FIELDS_BYTES)
+  packet.session = fields[SESSION]
+  packet.seq = fields[SEQ]
+  packet.ack = fields[ACK]
+  packet.ack_bits = fields[ACK_BITS]
+  packet.client_time_lo = fields[CLIENT_TIME_LO]
+  packet.client_time_hi = fields[CLIENT_TIME_HI]
+  packet.server_proc_us = fields[SERVER_PROC_US]
   packet.payload = payload_length == 0 and "" or ffi.string(data + HEADER_BYTES, payload_length)
   return packet
 end
@@ -120,17 +108,16 @@ function codec.encode(buffer, packet)
   local payload_length = #payload
   local err = validate_fields(packet.version, packet.type, packet.flags, payload_length)
   if err then return nil, err end
-  local header = ffi.cast(WRITE_HEADER, buffer)
-  header.version = packet.version
-  header.type = packet.type
-  header.flags = packet.flags
-  header.session = packet.session
-  header.seq = packet.seq
-  header.ack = packet.ack
-  header.ack_bits = packet.ack_bits
-  header.client_time_lo = packet.client_time_lo
-  header.client_time_hi = packet.client_time_hi
-  header.server_proc_us = packet.server_proc_us
+  local bytes = ffi.cast(WRITE_BYTES, buffer)
+  bytes[0], bytes[1], bytes[2] = packet.version, packet.type, packet.flags
+  fields[SESSION] = packet.session
+  fields[SEQ] = packet.seq
+  fields[ACK] = packet.ack
+  fields[ACK_BITS] = packet.ack_bits
+  fields[CLIENT_TIME_LO] = packet.client_time_lo
+  fields[CLIENT_TIME_HI] = packet.client_time_hi
+  fields[SERVER_PROC_US] = packet.server_proc_us
+  ffi.copy(bytes + FIELDS_OFFSET, fields, FIELDS_BYTES)
   if payload_length > 0 then ffi.copy(buffer + HEADER_BYTES, payload, payload_length) end
   return HEADER_BYTES + payload_length
 end

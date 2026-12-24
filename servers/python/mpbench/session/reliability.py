@@ -139,7 +139,7 @@ class Reliability:
         if ahead > 0:
             self._advance(seq, ahead)
             return True
-        age = self._highest - seq
+        age = (self._highest - seq) & constants.UINT32_MASK
         if age >= RECEIVE_WINDOW_SIZE or self._window & (1 << age):
             return False
         self._window |= 1 << age

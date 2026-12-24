@@ -1,7 +1,7 @@
 import unittest
 
 from mpbench.protocol import constants, decode
-from mpbench.session import Manager
+from mpbench.session import Manager, ManagerOptions
 from mpbench.transport import now
 from tests.fakes import FakeConn, FakeListener, join_wire, make_collector, wire
 
@@ -88,7 +88,7 @@ class ManagerTest(unittest.TestCase):
         self.assertEqual(self.collector.clients, 1)
 
     def test_join_above_the_session_limit_is_refused(self):
-        manager = Manager(constants.SCENARIO_ECHO, self.collector, max_sessions=SMALL_LIMIT)
+        manager = Manager(constants.SCENARIO_ECHO, self.collector, ManagerOptions(max_sessions=SMALL_LIMIT))
         manager.set_listener(self.listener)
         first, second = FakeConn(1), FakeConn(2)
         manager.on_packet(first, join_wire(constants.SCENARIO_ECHO), now())

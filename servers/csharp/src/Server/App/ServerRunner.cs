@@ -1,6 +1,7 @@
 using System.Runtime;
 using System.Runtime.InteropServices;
 using MpBench.Logging;
+using MpBench.Match;
 using MpBench.Matchmaking;
 using MpBench.Metrics;
 using MpBench.Session;
@@ -14,13 +15,15 @@ public static class ServerRunner
     {
         if (!ScenarioSetups.TryGet(config.Scenario, out var scenario, out var setup))
         {
-            throw new ArgumentException($"scenario \"{config.Scenario}\" is not available");
+            throw new ArgumentException($"unknown scenario \"{config.Scenario}\": use echo, room or fighting");
         }
         LogStart(config);
         var collector = new Collector(new CollectorLabels(Collector.SourceServer, config.Lang, config.Scenario), new ProcessSampler());
         var sessions = new SessionManager(scenario, collector);
         var output = new SessionOutput(sessions);
-        sessions.SetListener(new Matchmaker(() => setup.BuildGame(output), setup.PlayersPerMatch, collector));
+        int matchCount = 0;
+        IGame NewGame() => setup.BuildGame(new GameParts(output, collector.AddDesync, (uint)Interlocked.Increment(ref matchCount)));
+        sessions.SetListener(new Matchmaker(NewGame, setup.PlayersPerMatch, collector));
 
         using var udp = UdpServer.Listen(ListenAddress.Parse(config.UdpAddress), sessions);
         await using var webSocket = WebSocketServer.Create(ListenAddress.Parse(config.WsAddress), sessions);
@@ -28,7 +31,7 @@ public static class ServerRunner
         using var writer = new MetricsLineWriter(config.MetricsPath);
         Log.Info("server ready", "scenario", config.Scenario, "udp", udp.LocalEndPoint?.ToString(), "ws", config.WsAddress);
 
-        var background = new[] { udp.ServeAsync(stop), sessions.RunSweeperAsync(stop), collector.RunAsync(writer, stop) };
+        var background = new[] { udp.ServeAsync(stop), sessions.RunSweeperAsync(stop), sessions.RunReliabilityAsync(stop), collector.RunAsync(writer, stop) };
         await WaitForStopAsync(stop);
         await webSocket.StopAsync();
         await Task.WhenAll(background);

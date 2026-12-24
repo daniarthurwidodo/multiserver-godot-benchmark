@@ -1,6 +1,7 @@
 # Lua (LuaJIT) server
 
-The server runs on LuaJIT with `luv` (libuv). It has the echo and room scenarios.
+The server runs on LuaJIT with `luv` (libuv). It has the echo, room and fighting scenarios.
+UDP sessions of the fighting scenario use the reliability layer (`src/session/reliability.lua`).
 
 ## Build and test
 

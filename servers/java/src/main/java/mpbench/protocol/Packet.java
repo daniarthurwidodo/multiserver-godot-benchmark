@@ -30,6 +30,10 @@ public record Packet(
         return (flags & Protocol.FLAG_RELIABLE) != 0;
     }
 
+    public Packet withClientTime(long newClientTime) {
+        return new Packet(version, type, flags, session, seq, ack, ackBits, newClientTime, serverProcUs, payload);
+    }
+
     public Packet withSeq(long newSeq) {
         return new Packet(version, type, flags, session, newSeq, ack, ackBits, clientTime, serverProcUs, payload);
     }

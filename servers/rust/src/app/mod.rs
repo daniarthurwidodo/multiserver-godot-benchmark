@@ -1,5 +1,6 @@
 //! Reads the configuration and connects all modules. Only this module knows all of them.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,11 +9,11 @@ use tokio::sync::watch;
 use tokio::task::JoinSet;
 
 use crate::applog;
-use crate::games::{Echo, Room};
+use crate::games::{Echo, Fighting, Room};
 use crate::match_::{Game, PlayerOutput};
 use crate::matchmaking::{GameFactory, Matchmaker};
 use crate::metrics::{Collector, LineWriter};
-use crate::protocol::{Packet, Scenario, ROOM_SIZE};
+use crate::protocol::{Packet, Scenario, FIGHTING_PLAYERS, ROOM_SIZE};
 use crate::session::Manager;
 use crate::transport::{UdpServer, WsServer};
 
@@ -38,17 +39,29 @@ impl Config {
     }
 }
 
+/// What one new match needs from the server.
+struct GameParts {
+    output: Arc<dyn PlayerOutput>,
+    collector: Arc<Collector>,
+    match_id: u32,
+}
+
 /// The rules of one scenario: how to build its game and how many players one match holds.
 struct ScenarioSetup {
     scenario: Scenario,
-    build_game: fn(Arc<dyn PlayerOutput>) -> Box<dyn Game>,
+    build_game: fn(GameParts) -> Box<dyn Game>,
     players_per_match: usize,
 }
 
 // A new scenario needs one line here and one file in games.
-const SCENARIO_SETUPS: [ScenarioSetup; 2] = [
-    ScenarioSetup { scenario: Scenario::Echo, build_game: |output| Box::new(Echo::new(output)), players_per_match: 1 },
-    ScenarioSetup { scenario: Scenario::Room, build_game: |output| Box::new(Room::new(output)), players_per_match: ROOM_SIZE },
+const SCENARIO_SETUPS: [ScenarioSetup; 3] = [
+    ScenarioSetup { scenario: Scenario::Echo, build_game: |parts| Box::new(Echo::new(parts.output)), players_per_match: 1 },
+    ScenarioSetup { scenario: Scenario::Room, build_game: |parts| Box::new(Room::new(parts.output)), players_per_match: ROOM_SIZE },
+    ScenarioSetup {
+        scenario: Scenario::Fighting,
+        build_game: |parts| Box::new(Fighting::new(parts.output, parts.collector, parts.match_id)),
+        players_per_match: FIGHTING_PLAYERS,
+    },
 ];
 
 /// Lets the games send packets through the session manager. The match module does not know the session module.
@@ -67,7 +80,7 @@ impl PlayerOutput for SessionOutput {
 }
 
 fn find_setup(scenario_name: &str) -> Result<&'static ScenarioSetup, String> {
-    let unavailable = || format!("scenario {scenario_name:?} is not available");
+    let unavailable = || format!("unknown scenario {scenario_name:?}: use echo, room or fighting");
     let scenario = Scenario::parse(scenario_name).ok_or_else(unavailable)?;
     SCENARIO_SETUPS.iter().find(|setup| setup.scenario == scenario).ok_or_else(unavailable)
 }
@@ -80,7 +93,12 @@ pub async fn run(config: Config) -> Result<(), String> {
     let sessions = Arc::new(Manager::new(setup.scenario, collector.clone()));
     let output: Arc<dyn PlayerOutput> = Arc::new(SessionOutput { sessions: sessions.clone() });
     let build_game = setup.build_game;
-    let factory: GameFactory = Box::new(move || build_game(output.clone()));
+    let match_count = AtomicU32::new(0);
+    let factory_collector = collector.clone();
+    let factory: GameFactory = Box::new(move || {
+        let match_id = match_count.fetch_add(1, Ordering::Relaxed) + 1;
+        build_game(GameParts { output: output.clone(), collector: factory_collector.clone(), match_id })
+    });
     sessions.set_listener(Arc::new(Matchmaker::new(factory, setup.players_per_match, collector.clone())));
 
     let udp_server = UdpServer::listen(&config.udp_address, sessions.clone()).map_err(|error| format!("listen UDP: {error}"))?;
@@ -100,6 +118,11 @@ pub async fn run(config: Config) -> Result<(), String> {
     background.spawn({
         let stopped = stopped.clone();
         async move { sweeper.run_sweeper(stopped).await }
+    });
+    let resender = sessions.clone();
+    background.spawn({
+        let stopped = stopped.clone();
+        async move { resender.run_reliability(stopped).await }
     });
     background.spawn(async move { collector.run(writer, stopped).await });
 
@@ -135,14 +158,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn echo_and_room_are_available() {
+    fn echo_room_and_fighting_are_available() {
         assert_eq!(find_setup("echo").map(|setup| setup.players_per_match), Ok(1));
         assert_eq!(find_setup("room").map(|setup| setup.players_per_match), Ok(ROOM_SIZE));
+        assert_eq!(find_setup("fighting").map(|setup| setup.players_per_match), Ok(FIGHTING_PLAYERS));
     }
 
     #[test]
-    fn unknown_and_unbuilt_scenarios_are_errors() {
-        assert!(find_setup("nope").is_err());
+    fn unknown_and_unbuilt_scenarios_are_errors_with_the_spec_text() {
+        assert_eq!(
+            find_setup("nope").err().as_deref(),
+            Some("unknown scenario \"nope\": use echo, room or fighting")
+        );
         assert!(find_setup("racing").is_err());
     }
 }

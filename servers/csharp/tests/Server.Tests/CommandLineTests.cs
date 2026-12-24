@@ -54,7 +54,10 @@ public class CommandLineTests
     [Fact]
     public void UnknownScenarioIsNotAvailable()
     {
-        Assert.False(ScenarioSetups.TryGet("fighting", out _, out _));
+        Assert.False(ScenarioSetups.TryGet("racing", out _, out _));
+        Assert.False(ScenarioSetups.TryGet("nope", out _, out _));
+        Assert.True(ScenarioSetups.TryGet("fighting", out _, out var fighting));
+        Assert.Equal(2, fighting.PlayersPerMatch);
         Assert.True(ScenarioSetups.TryGet("room", out _, out var setup));
         Assert.Equal(50, setup.PlayersPerMatch);
     }

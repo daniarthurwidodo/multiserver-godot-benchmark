@@ -31,7 +31,8 @@ end
 
 -- A fake peer of the transport. It keeps what the server sends.
 function support.new_peer(kind, ip, port)
-  local peer = { kind = kind or "udp", ip = ip or "10.0.0.1", port = port or 5000, sent = {}, is_closed = false }
+  kind = kind or "udp"
+  local peer = { kind = kind, is_lossy = kind == "udp", ip = ip or "10.0.0.1", port = port or 5000, sent = {}, is_closed = false }
   function peer:send(data)
     self.sent[#self.sent + 1] = data
     return true
@@ -43,8 +44,9 @@ end
 
 -- A fake collector. It counts what the modules report.
 function support.new_collector()
-  local collector = { errors = 0, disconnects = 0, clients = 0, packets_in = 0, packets_out = 0, procs = {} }
+  local collector = { desyncs = 0, errors = 0, disconnects = 0, clients = 0, packets_in = 0, packets_out = 0, procs = {} }
   function collector:add_error() self.errors = self.errors + 1 end
+  function collector:add_desync() self.desyncs = self.desyncs + 1 end
   function collector:add_disconnect() self.disconnects = self.disconnects + 1 end
   function collector:add_clients(delta) self.clients = self.clients + delta end
   function collector:add_packet_in() self.packets_in = self.packets_in + 1 end

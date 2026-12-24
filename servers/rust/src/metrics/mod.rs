@@ -30,6 +30,7 @@ pub struct Line {
     pub packets_out: u64,
     pub bytes_in: u64,
     pub bytes_out: u64,
+    pub desyncs: u64,
     pub errors: u64,
     pub disconnects: u64,
     pub cpu_usec: u64,
@@ -47,13 +48,14 @@ impl Line {
         push_json_string(&mut out, &self.scenario);
         out.push_str(&format!(
             ",\"clients\":{},\"packets_in\":{},\"packets_out\":{},\"bytes_in\":{},\"bytes_out\":{},\
-             \"fanout_in\":0,\"errors\":{},\"disconnects\":{},\"cpu_usec\":{},\"mem_bytes\":{},\"mem_source\":\"{}\",\
+             \"fanout_in\":0,\"desyncs\":{},\"errors\":{},\"disconnects\":{},\"cpu_usec\":{},\"mem_bytes\":{},\"mem_source\":\"{}\",\
              \"heap_bytes\":0,\"gc_count\":0,\"gc_pause_max_us\":0,\"gc_pause_total_us\":0",
             self.clients,
             self.packets_in,
             self.packets_out,
             self.bytes_in,
             self.bytes_out,
+            self.desyncs,
             self.errors,
             self.disconnects,
             self.cpu_usec,
@@ -78,6 +80,7 @@ pub struct Collector {
     packets_out: AtomicU64,
     bytes_in: AtomicU64,
     bytes_out: AtomicU64,
+    desyncs: AtomicU64,
     errors: AtomicU64,
     disconnects: AtomicU64,
     proc: Histogram,
@@ -101,6 +104,7 @@ impl Collector {
             packets_out: AtomicU64::new(0),
             bytes_in: AtomicU64::new(0),
             bytes_out: AtomicU64::new(0),
+            desyncs: AtomicU64::new(0),
             errors: AtomicU64::new(0),
             disconnects: AtomicU64::new(0),
             proc: Histogram::default(),
@@ -114,6 +118,11 @@ impl Collector {
 
     pub fn add_error(&self) {
         self.errors.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Counts a checksum or result mismatch between two players of a fighting match.
+    pub fn add_desync(&self) {
+        self.desyncs.fetch_add(1, Ordering::Relaxed);
     }
 
     pub fn add_disconnect(&self) {
@@ -151,6 +160,7 @@ impl Collector {
             packets_out: self.packets_out.swap(0, Ordering::Relaxed),
             bytes_in: self.bytes_in.swap(0, Ordering::Relaxed),
             bytes_out: self.bytes_out.swap(0, Ordering::Relaxed),
+            desyncs: self.desyncs.swap(0, Ordering::Relaxed),
             errors: self.errors.swap(0, Ordering::Relaxed),
             disconnects: self.disconnects.swap(0, Ordering::Relaxed),
             cpu_usec: sample.cpu_usec,
@@ -209,9 +219,11 @@ mod tests {
         collector.add_packet_in(60);
         collector.add_packet_out(31);
         collector.add_error();
+        collector.add_desync();
         collector.add_disconnect();
         collector.record_proc(120);
         let line = collector.flush();
+        assert_eq!(line.desyncs, 1);
         assert_eq!((line.clients, line.packets_in, line.bytes_in), (2, 2, 100));
         assert_eq!((line.packets_out, line.bytes_out, line.errors, line.disconnects), (1, 31, 1, 1));
         assert!(line.proc_us_json.is_some());
@@ -229,7 +241,7 @@ mod tests {
         assert!(json.starts_with("{\"ts_ms\":"), "{json}");
         for key in [
             "interval_ms", "source", "lang", "scenario", "clients", "packets_in", "packets_out", "bytes_in",
-            "bytes_out", "fanout_in", "errors", "disconnects", "cpu_usec", "mem_bytes", "mem_source", "heap_bytes",
+            "bytes_out", "fanout_in", "desyncs", "errors", "disconnects", "cpu_usec", "mem_bytes", "mem_source", "heap_bytes",
             "gc_count", "gc_pause_max_us", "gc_pause_total_us", "proc_us",
         ] {
             assert!(json.contains(&format!("\"{key}\":")), "missing {key} in {json}");

@@ -61,7 +61,7 @@ Conn.__index = Conn
 
 local function new_conn(server, tcp, remote)
   local conn = setmetatable({
-    kind = KIND, server = server, tcp = tcp, ip = remote.ip, port = remote.port,
+    kind = KIND, is_lossy = false, server = server, tcp = tcp, ip = remote.ip, port = remote.port,
     state = STATE.HTTP, head = "", last_read_ms = uv.now(),
   }, Conn)
   conn.parser = frame.new_parser(MAX_FRAME_BYTES, conn)

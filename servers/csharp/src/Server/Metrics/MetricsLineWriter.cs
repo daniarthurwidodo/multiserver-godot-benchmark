@@ -62,6 +62,7 @@ public sealed class MetricsLineWriter : IDisposable
         json.WriteNumber("bytes_in", line.BytesIn);
         json.WriteNumber("bytes_out", line.BytesOut);
         json.WriteNumber("fanout_in", line.FanoutIn);
+        json.WriteNumber("desyncs", line.Desyncs);
         json.WriteNumber("errors", line.Errors);
         json.WriteNumber("disconnects", line.Disconnects);
     }

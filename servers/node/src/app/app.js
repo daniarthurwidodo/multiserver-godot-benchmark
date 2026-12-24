@@ -2,17 +2,19 @@ import { Collector } from '../metrics/collector.js';
 import { LineWriter } from '../metrics/line-writer.js';
 import { ProcessSampler } from '../metrics/sampler.js';
 import { Echo } from '../games/echo.js';
+import { Fighting } from '../games/fighting.js';
 import { Room } from '../games/room.js';
 import { Matchmaker } from '../matchmaking/matchmaking.js';
-import { ROOM_SIZE, SCENARIO_IDS } from '../protocol/constants.js';
+import { FIGHTING_PLAYERS, ROOM_SIZE, SCENARIO_IDS } from '../protocol/constants.js';
 import { SessionManager } from '../session/manager.js';
 import { listenUdp } from '../transport/udp.js';
 import { listenWs } from '../transport/ws.js';
 
 // A new scenario needs one line here and one file in games.
 const SCENARIO_SETUPS = Object.freeze({
-  [SCENARIO_IDS.echo]: { build: (output) => new Echo(output), playersPerMatch: 1 },
-  [SCENARIO_IDS.room]: { build: (output) => new Room(output), playersPerMatch: ROOM_SIZE },
+  [SCENARIO_IDS.echo]: { build: ({ output }) => new Echo(output), playersPerMatch: 1 },
+  [SCENARIO_IDS.room]: { build: ({ output }) => new Room(output), playersPerMatch: ROOM_SIZE },
+  [SCENARIO_IDS.fighting]: { build: (parts) => new Fighting(parts), playersPerMatch: FIGHTING_PLAYERS },
 });
 
 /**
@@ -27,7 +29,7 @@ const SCENARIO_SETUPS = Object.freeze({
 function findSetup(scenarioName) {
   const scenarioId = Object.hasOwn(SCENARIO_IDS, scenarioName) ? SCENARIO_IDS[scenarioName] : undefined;
   const setup = SCENARIO_SETUPS[scenarioId];
-  if (setup === undefined) throw new Error(`scenario "${scenarioName}" is not available`);
+  if (setup === undefined) throw new Error(`unknown scenario "${scenarioName}": use echo, room or fighting`);
   return { scenarioId, setup };
 }
 
@@ -36,7 +38,11 @@ function createGameParts({ config, logger }) {
   const sampler = new ProcessSampler();
   const collector = new Collector({ lang: config.lang, scenario: config.scenario, sampler });
   const sessions = new SessionManager({ scenario: scenarioId, collector, logger });
-  const factory = () => setup.build(sessions);
+  let matchCount = 0;
+  const factory = () => {
+    matchCount += 1;
+    return setup.build({ output: sessions, desyncs: collector, matchId: matchCount });
+  };
   sessions.setListener(new Matchmaker({ factory, playersPerMatch: setup.playersPerMatch, collector, logger }));
   return { sessions, collector };
 }
@@ -89,6 +95,7 @@ class RunningApp {
     if (this.#isStopped) return;
     this.#isStopped = true;
     this.#sessions.stopSweeper();
+    this.#sessions.stopReliability();
     await this.#udp.close();
     await this.#ws.close();
     this.#collector.stop();
@@ -114,6 +121,7 @@ export async function startApp({ config, logger }) {
     cleanups.push(() => ws.close());
     const writer = await openStep('open metrics file', () => new LineWriter(config.metricsPath));
     sessions.startSweeper();
+    sessions.startReliability();
     collector.start(writer);
     logger.info('server ready', { scenario: config.scenario, udp: udp.address(), ws: ws.address() });
     return new RunningApp({ udp, ws, sessions, collector, writer });

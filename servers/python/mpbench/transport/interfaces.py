@@ -18,6 +18,7 @@ class Conn(Protocol):
     """
 
     key: object
+    is_lossy: bool
 
     def send(self, data: bytes) -> None: ...
 

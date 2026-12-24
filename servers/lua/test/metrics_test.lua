@@ -7,7 +7,7 @@ local tests = {}
 
 local FIELDS = {
   "ts_ms", "interval_ms", "source", "lang", "scenario", "clients", "packets_in", "packets_out", "bytes_in",
-  "bytes_out", "fanout_in", "errors", "disconnects", "cpu_usec", "mem_bytes", "mem_source", "heap_bytes",
+  "bytes_out", "fanout_in", "desyncs", "errors", "disconnects", "cpu_usec", "mem_bytes", "mem_source", "heap_bytes",
   "gc_count", "gc_pause_max_us", "gc_pause_total_us",
 }
 

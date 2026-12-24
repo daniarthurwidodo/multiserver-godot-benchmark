@@ -20,6 +20,7 @@ public sealed class Collector
     private long bytesIn;
     private long bytesOut;
     private long fanoutIn;
+    private long desyncs;
     private long errors;
     private long disconnects;
     private DateTime lastFlush = DateTime.UtcNow;
@@ -31,6 +32,7 @@ public sealed class Collector
     }
 
     public void AddClients(long delta) => Interlocked.Add(ref clients, delta);
+    public void AddDesync() => Interlocked.Increment(ref desyncs);
     public void AddError() => Interlocked.Increment(ref errors);
     public void AddDisconnect() => Interlocked.Increment(ref disconnects);
     public void AddFanoutIn() => Interlocked.Increment(ref fanoutIn);
@@ -66,6 +68,7 @@ public sealed class Collector
             BytesIn = Take(ref bytesIn),
             BytesOut = Take(ref bytesOut),
             FanoutIn = Take(ref fanoutIn),
+            Desyncs = Take(ref desyncs),
             Errors = Take(ref errors),
             Disconnects = Take(ref disconnects),
             Process = sampler.Sample(),

@@ -24,6 +24,10 @@ impl Conn for UdpPeer {
         self.remote
     }
 
+    fn is_lossy(&self) -> bool {
+        true
+    }
+
     fn send(&self, data: Vec<u8>) -> io::Result<()> {
         self.socket.try_send_to(&data, self.remote).map(|_| ())
     }

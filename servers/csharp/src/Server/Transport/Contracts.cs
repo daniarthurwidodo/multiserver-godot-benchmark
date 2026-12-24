@@ -5,6 +5,9 @@ public interface IConn
 {
     Remote Remote { get; }
 
+    // True when the transport can lose or repeat packets (UDP). The reliability layer is for these peers only.
+    bool IsLossy { get; }
+
     // Throws when the data cannot go out. The data is not valid after the call returns.
     void Send(ReadOnlySpan<byte> data);
 

@@ -1,6 +1,6 @@
 # C# (.NET) server
 
-Echo and room broadcast servers. They behave like `servers/go`.
+Echo, room broadcast and fighting servers. They behave like `servers/go`.
 
 ## Stack
 
@@ -8,6 +8,7 @@ Echo and room broadcast servers. They behave like `servers/go`.
 - WebSocket: ASP.NET Core Kestrel with `UseWebSockets`. Path `/ws`. `GET /healthz` answers 200.
 - UDP: `System.Net.Sockets.Socket` with `ReceiveFromAsync` and a reusable buffer. A reply is a synchronous `SendTo`.
 - A match is one `System.Threading.Channels` inbox and one reader task. The game code needs no locks.
+- UDP reliability (fighting only): `Session/Reliability.cs` holds the state of one session. One `PeriodicTimer` (10 ms) in `SessionManager.RunReliabilityAsync` resends packets, sends ack events and ends dead sessions. There is no timer for each packet. WebSocket sessions skip the layer.
 - A WebSocket connection has an output queue and one send loop. The queue limit is 256 KB. A client above the limit is disconnected.
 
 ## Modules
@@ -15,6 +16,7 @@ Echo and room broadcast servers. They behave like `servers/go`.
 `Server/App`, `Transport`, `Session`, `Matchmaking`, `Match`, `Games`. The shared base is `Protocol` (codec), `Metrics` and `Logging`.
 `BoundaryTests` checks the module rules. It uses the same table as `servers/go/boundary`.
 A new game changes only `Games/` and `App/ScenarioSetup.cs`.
+The fighting game gets `GameParts` (output, desync counter, match ID) from `App`.
 
 ## GC and runtime settings (record these with every result)
 
@@ -26,6 +28,7 @@ A new game changes only `Games/` and `App/ScenarioSetup.cs`.
 
 - `server_proc_us` of a WebSocket reply stops when the frame goes into the output queue, not when the socket write ends. Go stops just before the write.
 - A WebSocket frame above 1,201 bytes counts one error and closes the connection. Go closes without an error count.
+- A resent packet keeps `server_proc_us` = 0. Go does the same.
 - `heap_bytes` is `GC.GetTotalMemory(false)`.
 
 ## Commands

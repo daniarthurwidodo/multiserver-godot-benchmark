@@ -13,13 +13,22 @@ local metrics = require("protocol.metrics")
 local SCENARIO = constants.SCENARIO
 local METRICS_INTERVAL_MS = 1000
 local SWEEP_INTERVAL_MS = 1000
+local RELIABILITY_POLL_MS = constants.ACK_DELAY_MS / 2
 local SHUTDOWN_SIGNALS = { "sigterm", "sigint" }
 
 local app = {}
 
+-- build(parts) makes the game of one match. parts: output, desyncs, match_id.
 local SCENARIO_SETUPS = {
-  [SCENARIO.ECHO] = { build = games.new_echo, players_per_match = 1 },
-  [SCENARIO.ROOM] = { build = games.new_room, players_per_match = constants.ROOM_SIZE },
+  [SCENARIO.ECHO] = { build = function(parts) return games.new_echo(parts.output) end, players_per_match = 1 },
+  [SCENARIO.ROOM] = {
+    build = function(parts) return games.new_room(parts.output) end,
+    players_per_match = constants.ROOM_SIZE,
+  },
+  [SCENARIO.FIGHTING] = {
+    build = function(parts) return games.new_fighting(parts.output, parts.desyncs, parts.match_id) end,
+    players_per_match = constants.FIGHTING_PLAYERS,
+  },
 }
 
 local function require_luajit()
@@ -45,6 +54,7 @@ local function shutdown(running)
   for _, signal in ipairs(running.signals) do signal:close() end
   running.metrics_timer:close()
   running.sweep_timer:close()
+  if running.reliability_timer then running.reliability_timer:close() end
   running.udp_server:close()
   running.ws_server:close()
   write_metrics_line(running)
@@ -77,7 +87,11 @@ end
 
 local function build_sessions(scenario, setup, collector)
   local sessions = session.new(scenario, collector)
-  local function factory() return setup.build(sessions) end
+  local match_count = 0
+  local function factory()
+    match_count = match_count + 1
+    return setup.build({ output = sessions, desyncs = collector, match_id = match_count })
+  end
   sessions:set_listener(matchmaking.new(factory, setup.players_per_match, collector))
   return sessions
 end
@@ -94,6 +108,9 @@ local function start_running(sessions, collector, config)
   local running = { collector = collector, writer = writer, udp_server = udp_server, ws_server = ws_server }
   running.metrics_timer = start_timer(METRICS_INTERVAL_MS, function() write_metrics_line(running) end)
   running.sweep_timer = start_timer(SWEEP_INTERVAL_MS, function() sessions:remove_idle() end)
+  if sessions.uses_reliability then
+    running.reliability_timer = start_timer(RELIABILITY_POLL_MS, function() sessions:poll_reliable() end)
+  end
   watch_signals(running)
   return running
 end
@@ -105,7 +122,9 @@ function app.run(config, script_path)
   if not runtime_version then return nil, runtime_err end
   local scenario = constants.SCENARIO_BY_NAME[config.scenario]
   local setup = scenario and SCENARIO_SETUPS[scenario]
-  if not setup then return nil, string.format("scenario %q is not available", config.scenario) end
+  if not setup then
+    return nil, string.format("unknown scenario %q: use echo, room or fighting", config.scenario)
+  end
   if config.processes > 1 then return launcher.run(config, script_path) end
   log.info("server starting", "lang", config.lang, "scenario", config.scenario, "udp", config.udp,
     "ws", config.ws, "metrics", config.metrics, "luajit", runtime_version, "luv", uv.version_string())

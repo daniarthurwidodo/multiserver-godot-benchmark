@@ -2,40 +2,62 @@
 
 import asyncio
 from collections import OrderedDict
+from dataclasses import dataclass
 
 from mpbench.protocol import Packet, PacketError, applog, constants, decode, encode
+from mpbench.session.reliability import Reliability
 from mpbench.transport import SendError, now
 
 IDLE_TIMEOUT_NS = 30_000_000_000
 IDLE_SWEEP_INTERVAL_S = 1
 MAX_SESSIONS = 200_000
 NANOS_PER_MICRO = 1000
+MILLIS_PER_SECOND = 1000
+RELIABILITY_TICK_S = constants.ACK_DELAY_MS / MILLIS_PER_SECOND / 2
+ACK_SEQ_BYTES = 4
+# The scenarios that use the UDP reliability layer. Echo and room packets stay as they were.
+RELIABLE_SCENARIOS = frozenset({constants.SCENARIO_FIGHTING})
+PLAIN_ACK_PAYLOAD = bytes([constants.EVENT_ACK])
 
 REASON_SESSION_LIMIT = "session limit reached"
 REASON_OTHER_SCENARIO = "join for another scenario"
 REASON_UNKNOWN_SESSION = "unknown session"
 REASON_OTHER_REMOTE = "session used from another remote"
 REASON_TEXT_FRAME = "non-binary WebSocket frame"
+REASON_ACK_PAYLOAD = "ack event payload is not valid"
+
+
+@dataclass(frozen=True)
+class ManagerOptions:
+    """Settings that tests change. `clock` returns nanoseconds."""
+
+    max_sessions: int = MAX_SESSIONS
+    clock: object = now
 
 
 class Session:
-    __slots__ = ("id", "conn", "out_seq", "last_seen")
+    __slots__ = ("id", "conn", "out_seq", "last_seen", "reliable")
 
     def __init__(self, session_id, conn, last_seen):
         self.id = session_id
         self.conn = conn
         self.out_seq = 0
         self.last_seen = last_seen
+        self.reliable = None  # None when the scenario or the transport needs no reliability layer
 
 
 class Manager:
     """Owns the sessions. The listener (matchmaking) gets the events of valid sessions."""
 
-    def __init__(self, scenario, collector, max_sessions=MAX_SESSIONS):
+    def __init__(self, scenario, collector, options=ManagerOptions()):
         self._scenario = scenario
         self._collector = collector
-        self._max_sessions = max_sessions
+        self._max_sessions = options.max_sessions
+        self._clock = options.clock
+        self._use_reliable = scenario in RELIABLE_SCENARIOS
         self._listener = None
+        # The reliable sessions that have a resend or an ack to look after.
+        self._active = set()
         self._rejected = applog.Limiter()
         # The order of `_by_id` is the order of the last packet: the oldest session is first.
         self._by_id = OrderedDict()
@@ -48,12 +70,15 @@ class Manager:
         self._listener = listener
 
     def on_packet(self, source, data, recv_at):
-        self._collector.add_packet_in(len(data))
         try:
             packet = decode(data)
         except PacketError as exc:
+            self._collector.add_packet_in(len(data))
             self._reject_packet(f"invalid packet: {exc}", source, bytes=len(data))
             return
+        if self._use_reliable and self._is_duplicate(source, packet):
+            return
+        self._collector.add_packet_in(len(data))
         if packet.message_type == constants.TYPE_JOIN:
             self._handle_join(source, packet, recv_at)
         else:
@@ -106,6 +131,8 @@ class Manager:
             self._reject_packet(REASON_SESSION_LIMIT, source)
             return None
         created = Session(self._allocate_id(), source, recv_at)
+        if self._use_reliable and source.is_lossy:
+            created.reliable = Reliability(self._clock)
         self._by_id[created.id] = created
         self._by_key[source.key] = created
         self._collector.add_clients(1)
@@ -132,6 +159,9 @@ class Manager:
             self._reject_packet(REASON_OTHER_REMOTE, source, session=packet.session)
             return
         self._touch(found, recv_at)
+        if self._is_ack_event(found, packet):
+            self._handle_ack_event(found, packet)
+            return
         self._listener.on_packet(found.id, packet, recv_at)
 
     def _touch(self, target, recv_at):
@@ -144,14 +174,23 @@ class Manager:
 
     def _send_to(self, target, packet, recv_at):
         outgoing = self._outgoing
-        target.out_seq = (target.out_seq + 1) & constants.UINT32_MASK
         outgoing.message_type = packet.message_type
+        outgoing.flags = packet.flags
         outgoing.session = target.id
-        outgoing.seq = target.out_seq
         outgoing.client_time = packet.client_time
         outgoing.payload = packet.payload
+        outgoing.server_proc_us = 0
+        if target.reliable is None:
+            target.out_seq = outgoing.seq = (target.out_seq + 1) & constants.UINT32_MASK
+        else:
+            target.reliable.stamp(outgoing)
+            self._active.add(target)
         outgoing.server_proc_us = self._measure_proc_us(recv_at)
-        wire = encode(outgoing)
+        self._write(target, outgoing)
+
+    def _write(self, target, packet):
+        """Encode, send and count a packet. A resend uses it too."""
+        wire = encode(packet)
         try:
             target.conn.send(wire)
         except SendError as exc:
@@ -171,6 +210,7 @@ class Manager:
         if self._by_id.pop(target.id, None) is None:
             return
         del self._by_key[target.conn.key]
+        self._active.discard(target)
         self._collector.add_clients(-1)
         self._collector.add_disconnect()
         applog.debug("session removed", session=target.id, remote=target.conn)
@@ -192,3 +232,67 @@ class Manager:
             idle.append(candidate)
         for candidate in idle:
             self._remove(candidate)
+
+    def _is_duplicate(self, source, packet):
+        """Read the ack fields of a packet. Tell if the session saw its seq before.
+
+        A duplicate counts as nothing: no packets_in, no error.
+        """
+        if packet.message_type == constants.TYPE_JOIN:
+            return False
+        found = self._by_id.get(packet.session)
+        if found is None or found.reliable is None or found.conn.key != source.key:
+            return False
+        is_new = found.reliable.on_receive(packet)
+        self._active.add(found)
+        return not is_new
+
+    @staticmethod
+    def _is_ack_event(found, packet):
+        payload = packet.payload
+        return (
+            found.reliable is not None
+            and packet.message_type == constants.TYPE_EVENT
+            and bool(payload)
+            and payload[0] == constants.EVENT_ACK
+        )
+
+    def _handle_ack_event(self, found, packet):
+        """An ack event never reaches the game. Its payload is the kind byte, or the kind byte and a seq."""
+        extra_bytes = len(packet.payload) - 1
+        if extra_bytes == ACK_SEQ_BYTES:
+            found.reliable.release(int.from_bytes(packet.payload[1:], "little"))
+            self._active.add(found)
+        elif extra_bytes != 0:
+            self._reject_packet(REASON_ACK_PAYLOAD, found.conn, session=found.id, bytes=len(packet.payload))
+
+    async def run_reliability(self):
+        """Resend reliable packets and send ack events. A cancel stops it."""
+        if not self._use_reliable:
+            return
+        while True:
+            await asyncio.sleep(RELIABILITY_TICK_S)
+            self.poll_reliable()
+
+    def poll_reliable(self):
+        for target in list(self._active):
+            self._service(target)
+
+    def _service(self, target):
+        result = target.reliable.poll()
+        if result.expired:
+            applog.warn("session ended: reliable packet not acknowledged", session=target.id, remote=target.conn)
+            self._remove(target)
+            return
+        for packet in result.resends:
+            self._write(target, packet)
+        for seq in result.explicit_acks:
+            self._send_to(target, _ack_event(seq.to_bytes(ACK_SEQ_BYTES, "little")), 0)
+        if result.send_ack:
+            self._send_to(target, _ack_event(b""), 0)
+        if not target.reliable.needs_polling:
+            self._active.discard(target)
+
+
+def _ack_event(seq_bytes):
+    return Packet(message_type=constants.TYPE_EVENT, payload=PLAIN_ACK_PAYLOAD + seq_bytes)

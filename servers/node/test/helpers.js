@@ -11,8 +11,9 @@ const FAKE_SAMPLE = {
 
 /** A transport peer that keeps what the server sends. */
 export class FakeConn {
-  constructor(remote) {
+  constructor(remote, isLossy = false) {
     this.remote = remote;
+    this.isLossy = isLossy;
     this.key = remote;
     this.sent = [];
     this.isClosed = false;
@@ -54,4 +55,17 @@ export function wirePacket(fields) {
 
 export function joinWire(scenario) {
   return wirePacket({ type: MessageType.JOIN, payload: Buffer.from([scenario]) });
+}
+
+/** A small seeded random generator (xorshift32) so that a test run is the same each time. */
+export function makeRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state ^= state << 13;
+    state >>>= 0;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    state >>>= 0;
+    return state / 0x100000000;
+  };
 }

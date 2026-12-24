@@ -88,6 +88,24 @@ function tests.large_client_time_keeps_every_bit()
   support.equal(decoded.client_time_hi, 2097152, "high half of 2^53+1")
 end
 
+-- Regression: LuaJIT 2.1 on arm64 wrote the u32 fields of a packed struct at the wrong offset once the loop was hot.
+function tests.hot_loop_keeps_every_field_exact()
+  local buffer = ffi.new("uint8_t[?]", constants.MAX_PACKET_BYTES)
+  local packet, decoded = codec.new_packet(), codec.new_packet()
+  packet.type = constants.TYPE.PING
+  for index = 1, 20000 do
+    packet.session, packet.seq = index % 7 + 1, index
+    packet.ack, packet.ack_bits = (index * 3) % 4294967296, (index * 977) % 4294967296
+    packet.client_time_lo, packet.client_time_hi = index % 100, 4294967295 - index
+    packet.payload = string.char(index % 256)
+    local length = assert(codec.encode(buffer, packet))
+    assert(codec.decode(buffer, length, decoded))
+    for _, field in ipairs({ "session", "seq", "ack", "ack_bits", "client_time_lo", "client_time_hi", "payload" }) do
+      if decoded[field] ~= packet[field] then error("field " .. field .. " is wrong at round " .. index) end
+    end
+  end
+end
+
 function tests.encode_rejects_a_payload_that_does_not_fit()
   local packet = codec.new_packet()
   packet.type = constants.TYPE.PING

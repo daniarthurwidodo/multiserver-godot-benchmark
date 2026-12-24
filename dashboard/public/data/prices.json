@@ -78,7 +78,7 @@
       "power_watts": null,
       "electricity_usd_per_kwh": null,
       "internet_monthly_usd": null,
-      "upload_mbit": null,
+      "upload_mbit": 88,
       "status": "unknown",
       "source_url": "",
       "note": "Fill in your own numbers. Monthly cost = hardware / lifetime + power + internet. A home plan may forbid servers or have a data cap: check your ISP terms."

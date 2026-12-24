@@ -30,7 +30,7 @@ function Peer:close() end
 -- A UDP peer has no connection. The server reuses one peer table for each datagram.
 -- The session module calls detach to get a copy that it can keep.
 function Peer:detach()
-  return setmetatable({ kind = KIND, socket = self.socket, ip = self.ip, port = self.port }, Peer)
+  return setmetatable({ kind = KIND, is_lossy = true, socket = self.socket, ip = self.ip, port = self.port }, Peer)
 end
 
 local Server = {}
@@ -80,7 +80,7 @@ function udp.listen(listen_address, handler)
   local server = setmetatable({
     socket = socket,
     handler = handler,
-    incoming = setmetatable({ kind = KIND, socket = socket, ip = "", port = 0 }, Peer),
+    incoming = setmetatable({ kind = KIND, is_lossy = true, socket = socket, ip = "", port = 0 }, Peer),
     read_errors = log.new_limiter(),
   }, Server)
   socket:recv_start(function(err, data, remote)

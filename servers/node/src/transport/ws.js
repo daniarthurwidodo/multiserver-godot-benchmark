@@ -32,6 +32,10 @@ class WsPeer {
   close() {
     this.socket.terminate();
   }
+
+  get isLossy() {
+    return false;
+  }
 }
 
 function answerHttp(request, response) {

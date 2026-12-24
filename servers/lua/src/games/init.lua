@@ -2,4 +2,5 @@
 return {
   new_echo = require("games.echo").new,
   new_room = require("games.room").new,
+  new_fighting = require("games.fighting").new,
 }

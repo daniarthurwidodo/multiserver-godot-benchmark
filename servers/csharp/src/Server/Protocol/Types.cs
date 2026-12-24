@@ -11,6 +11,14 @@ public enum MessageType : byte
     Result = 7,
 }
 
+public enum EventKind : byte
+{
+    MatchStart = 1,
+    Checksum = 2,
+    Desync = 3,
+    Ack = 4,
+}
+
 public enum Scenario : byte
 {
     Echo = 1,

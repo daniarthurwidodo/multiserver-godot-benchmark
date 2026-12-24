@@ -14,6 +14,7 @@ public sealed record MetricsLine
     public ulong BytesIn { get; init; }
     public ulong BytesOut { get; init; }
     public ulong FanoutIn { get; init; }
+    public ulong Desyncs { get; init; }
     public ulong Errors { get; init; }
     public ulong Disconnects { get; init; }
     public ProcessSample Process { get; init; } = new();

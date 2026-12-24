@@ -23,6 +23,8 @@ pub fn now() -> i64 {
 /// One remote peer. A UDP peer is an address. A WebSocket peer is a connection.
 pub trait Conn: Send + Sync {
     fn remote(&self) -> SocketAddr;
+    /// True when the link can lose or repeat packets. The session layer adds reliability for such a link.
+    fn is_lossy(&self) -> bool;
     /// Queues or writes one packet. It never waits.
     fn send(&self, data: Vec<u8>) -> io::Result<()>;
     fn close(&self);

@@ -23,6 +23,8 @@ internal sealed class WebSocketPeer : IConn
 
     public Remote Remote { get; }
 
+    public bool IsLossy => false;
+
     public void Send(ReadOnlySpan<byte> data)
     {
         var frame = data.ToArray();

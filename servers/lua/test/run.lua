@@ -8,7 +8,7 @@ require("protocol.log").setup("lua-server", "error")
 
 local TEST_FILES = {
   "codec_test", "histogram_test", "metrics_test", "log_test", "transport_test",
-  "session_test", "games_test", "app_test", "launcher_test", "boundary_test",
+  "session_test", "reliability_test", "session_reliable_test", "lossy_test", "fighting_test", "games_test", "app_test", "launcher_test", "boundary_test",
 }
 
 local passed, failed = 0, 0

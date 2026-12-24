@@ -10,6 +10,7 @@ namespace MpBench.Tests;
 internal sealed class FakeConn(Remote remote) : IConn
 {
     public Remote Remote { get; } = remote;
+    public bool IsLossy { get; init; } = true;
     public List<byte[]> Sent { get; } = [];
     public bool IsClosed { get; private set; }
 

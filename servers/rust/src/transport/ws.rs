@@ -46,6 +46,10 @@ impl Conn for WsPeer {
         self.remote
     }
 
+    fn is_lossy(&self) -> bool {
+        false
+    }
+
     fn send(&self, data: Vec<u8>) -> io::Result<()> {
         self.outgoing.try_send(data).map_err(|error| match error {
             mpsc::error::TrySendError::Full(_) => io::Error::new(io::ErrorKind::WouldBlock, "write queue full"),

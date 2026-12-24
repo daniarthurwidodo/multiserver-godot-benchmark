@@ -15,6 +15,8 @@ class UdpPeer:
     """A remote address. The server makes one for each datagram, so it holds as little as possible."""
 
     __slots__ = ("_transport", "key")
+    # A UDP peer can lose or repeat packets.
+    is_lossy = True
 
     def __init__(self, transport, address):
         self._transport = transport
