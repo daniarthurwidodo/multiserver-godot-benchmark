@@ -17,6 +17,7 @@ export class Collector {
   #packetsOut = 0;
   #bytesIn = 0;
   #bytesOut = 0;
+  #desyncs = 0;
   #errors = 0;
   #disconnects = 0;
   #lastFlushMs = performance.now();
@@ -31,6 +32,10 @@ export class Collector {
 
   addClients(delta) {
     this.#clients += delta;
+  }
+
+  addDesync() {
+    this.#desyncs += 1;
   }
 
   addError() {
@@ -71,6 +76,7 @@ export class Collector {
       bytes_in: this.#bytesIn,
       bytes_out: this.#bytesOut,
       fanout_in: 0,
+      desyncs: this.#desyncs,
       errors: this.#errors,
       disconnects: this.#disconnects,
       cpu_usec: sample.cpuUsec,
@@ -93,6 +99,7 @@ export class Collector {
     this.#packetsOut = 0;
     this.#bytesIn = 0;
     this.#bytesOut = 0;
+    this.#desyncs = 0;
     this.#errors = 0;
     this.#disconnects = 0;
   }

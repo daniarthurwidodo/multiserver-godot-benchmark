@@ -97,6 +97,18 @@ function codec.decode(data, length, packet)
   return packet
 end
 
+-- Read a little-endian u32 from a string. offset starts at 1. The caller checks the length.
+function codec.read_u32(text, offset)
+  local first, second, third, fourth = text:byte(offset, offset + 3)
+  return first + second * 256 + third * 65536 + fourth * 16777216
+end
+
+-- The 4 bytes of a u32 in little-endian order. The value is in 0 to 2^32-1.
+function codec.u32_bytes(value)
+  return string.char(value % 256, math.floor(value / 256) % 256,
+    math.floor(value / 65536) % 256, math.floor(value / 16777216) % 256)
+end
+
 function codec.decode_string(text, packet)
   return codec.decode(ffi.cast(BYTES, text), #text, packet or codec.new_packet())
 end

@@ -11,7 +11,7 @@ const FAKE_SAMPLE = {
 };
 const EXPECTED_FIELDS = [
   'ts_ms', 'interval_ms', 'source', 'lang', 'scenario', 'clients', 'packets_in', 'packets_out', 'bytes_in',
-  'bytes_out', 'fanout_in', 'errors', 'disconnects', 'cpu_usec', 'mem_bytes', 'mem_source', 'heap_bytes',
+  'bytes_out', 'fanout_in', 'desyncs', 'errors', 'disconnects', 'cpu_usec', 'mem_bytes', 'mem_source', 'heap_bytes',
   'gc_count', 'gc_pause_max_us', 'gc_pause_total_us',
 ];
 
@@ -27,6 +27,7 @@ test('flush makes a line with the fields of SPEC section 4', () => {
   collector.addPacketIn(50);
   collector.addPacketOut(70);
   collector.addError();
+  collector.addDesync();
   collector.addDisconnect();
   const line = collector.flush();
   assert.deepEqual(Object.keys(line), EXPECTED_FIELDS);
@@ -39,6 +40,7 @@ test('flush makes a line with the fields of SPEC section 4', () => {
   assert.equal(line.packets_out, 1);
   assert.equal(line.bytes_out, 70);
   assert.equal(line.errors, 1);
+  assert.equal(line.desyncs, 1);
   assert.equal(line.disconnects, 1);
   assert.equal(line.cpu_usec, 11);
   assert.equal(line.mem_bytes, 22);
@@ -51,11 +53,13 @@ test('flush resets the counters and keeps the clients gauge', () => {
   collector.addClients(3);
   collector.addPacketIn(10);
   collector.addError();
+  collector.addDesync();
   collector.flush();
   const line = collector.flush();
   assert.equal(line.clients, 3);
   assert.equal(line.packets_in, 0);
   assert.equal(line.errors, 0);
+  assert.equal(line.desyncs, 0);
 });
 
 test('proc_us appears only when the interval has values', () => {

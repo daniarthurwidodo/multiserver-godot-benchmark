@@ -10,6 +10,18 @@ pub const MAX_PAYLOAD_BYTES: usize = MAX_PACKET_BYTES - HEADER_BYTES;
 pub const JOIN_PAYLOAD_BYTES: usize = 1;
 pub const ROOM_SIZE: usize = 50;
 pub const ROOM_SENDER_BYTES: usize = 4;
+pub const FIGHTING_PLAYERS: usize = 2;
+pub const INPUT_REDUNDANCY_MAX: usize = 4;
+pub const RETRANSMIT_MS: i64 = 100;
+pub const RETRANSMIT_ATTEMPTS: u32 = 20;
+pub const ACK_DELAY_MS: i64 = 20;
+pub const XORSHIFT32_SEED: u32 = 2_463_534_242;
+
+// Event kinds: the first payload byte of an event packet.
+pub const EVENT_MATCH_START: u8 = 1;
+pub const EVENT_CHECKSUM: u8 = 2;
+pub const EVENT_DESYNC: u8 = 3;
+pub const EVENT_ACK: u8 = 4;
 
 pub const FLAG_RELIABLE: u8 = 1;
 pub const FLAG_FRAGMENT: u8 = 2;
@@ -123,6 +135,16 @@ impl fmt::Display for CodecError {
 
 impl std::error::Error for CodecError {}
 
+/// The header fields that the session layer sets when it sends a packet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stamp {
+    pub session: u32,
+    pub seq: u32,
+    pub ack: u32,
+    pub ack_bits: u32,
+    pub server_proc_us: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Packet {
     pub version: u8,
@@ -185,17 +207,22 @@ impl Packet {
     /// Returns the wire form with another session, seq and server_proc_us.
     /// The room game uses it to send one packet to many players without a copy of the payload.
     pub fn encode_with(&self, session: u32, seq: u32, server_proc_us: u32) -> Result<Vec<u8>, CodecError> {
+        self.encode_stamped(&Stamp { session, seq, ack: self.ack, ack_bits: self.ack_bits, server_proc_us })
+    }
+
+    /// Returns the wire form with the header fields that the session layer owns.
+    pub fn encode_stamped(&self, stamp: &Stamp) -> Result<Vec<u8>, CodecError> {
         self.validate()?;
         let mut wire = Vec::with_capacity(HEADER_BYTES + self.payload.len());
         wire.push(self.version);
         wire.push(self.msg_type as u8);
         wire.push(self.flags);
-        wire.extend_from_slice(&session.to_le_bytes());
-        wire.extend_from_slice(&seq.to_le_bytes());
-        wire.extend_from_slice(&self.ack.to_le_bytes());
-        wire.extend_from_slice(&self.ack_bits.to_le_bytes());
+        wire.extend_from_slice(&stamp.session.to_le_bytes());
+        wire.extend_from_slice(&stamp.seq.to_le_bytes());
+        wire.extend_from_slice(&stamp.ack.to_le_bytes());
+        wire.extend_from_slice(&stamp.ack_bits.to_le_bytes());
         wire.extend_from_slice(&self.client_time.to_le_bytes());
-        wire.extend_from_slice(&server_proc_us.to_le_bytes());
+        wire.extend_from_slice(&stamp.server_proc_us.to_le_bytes());
         wire.extend_from_slice(&self.payload);
         Ok(wire)
     }
@@ -328,6 +355,14 @@ mod tests {
     }
 
     #[test]
+    fn encode_stamped_sets_the_ack_fields() {
+        let packet = Packet::new(MessageType::Ping, 5, vec![9]);
+        let stamp = Stamp { session: 1, seq: 2, ack: 3, ack_bits: 4, server_proc_us: 5 };
+        let decoded = decode(&packet.encode_stamped(&stamp).expect("encode")).expect("decode");
+        assert_eq!((decoded.session, decoded.seq, decoded.ack, decoded.ack_bits, decoded.server_proc_us), (1, 2, 3, 4, 5));
+    }
+
+    #[test]
     fn encode_rejects_a_bad_packet() {
         let mut packet = Packet::new(MessageType::Welcome, 1, vec![1]);
         assert_eq!(packet.encode(), Err(CodecError::Payload));
@@ -350,7 +385,16 @@ mod tests {
         }
         assert_eq!(number(&constants["flags"], "reliable"), u64::from(FLAG_RELIABLE));
         assert_eq!(number(&constants["flags"], "fragment"), u64::from(FLAG_FRAGMENT));
-        for (name, scenario) in [("echo", Scenario::Echo), ("room", Scenario::Room)] {
+        assert_eq!(number(&constants, "fighting_players"), FIGHTING_PLAYERS as u64);
+        assert_eq!(number(&constants, "input_redundancy_max"), INPUT_REDUNDANCY_MAX as u64);
+        assert_eq!(number(&constants, "retransmit_ms"), RETRANSMIT_MS as u64);
+        assert_eq!(number(&constants, "retransmit_attempts"), u64::from(RETRANSMIT_ATTEMPTS));
+        assert_eq!(number(&constants, "ack_delay_ms"), ACK_DELAY_MS as u64);
+        assert_eq!(number(&constants, "xorshift32_seed"), u64::from(XORSHIFT32_SEED));
+        for (name, kind) in [("match_start", EVENT_MATCH_START), ("checksum", EVENT_CHECKSUM), ("desync", EVENT_DESYNC), ("ack", EVENT_ACK)] {
+            assert_eq!(number(&constants["event_kinds"], name), u64::from(kind));
+        }
+        for (name, scenario) in [("echo", Scenario::Echo), ("room", Scenario::Room), ("fighting", Scenario::Fighting)] {
             assert_eq!(number(&constants["scenarios"], name), u64::from(scenario.id()));
             assert_eq!(Scenario::parse(name), Some(scenario));
         }

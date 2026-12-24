@@ -20,6 +20,9 @@ const OFFSET_ACK_BITS = 15;
 const OFFSET_CLIENT_TIME = 19;
 const OFFSET_SERVER_PROC_US = 27;
 
+/** Eight zero bytes. A message without a client time uses it. */
+export const ZERO_CLIENT_TIME = Buffer.alloc(CLIENT_TIME_BYTES);
+
 export class PacketError extends Error {
   constructor(code, message) {
     super(message);

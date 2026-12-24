@@ -10,6 +10,14 @@ export const CLIENT_TIME_BYTES = 8;
 export const ROOM_SIZE = 50;
 export const ROOM_SENDER_BYTES = 4;
 export const HISTOGRAM_SUB_BUCKETS = 32;
+export const FIGHTING_PLAYERS = 2;
+export const TICK_HZ = 60;
+export const INPUT_REDUNDANCY_MAX = 4;
+export const CHECKSUM_INTERVAL_FRAMES = 60;
+export const RETRANSMIT_MS = 100;
+export const RETRANSMIT_ATTEMPTS = 20;
+export const ACK_DELAY_MS = 20;
+export const XORSHIFT32_SEED = 2463534242;
 
 export const FLAG_RELIABLE = 1;
 export const FLAG_FRAGMENT = 2;
@@ -23,6 +31,13 @@ export const MessageType = Object.freeze({
   EVENT: 5,
   PING: 6,
   RESULT: 7,
+});
+
+export const EventKind = Object.freeze({
+  MATCH_START: 1,
+  CHECKSUM: 2,
+  DESYNC: 3,
+  ACK: 4,
 });
 
 export const MESSAGE_TYPE_NAMES = Object.freeze(

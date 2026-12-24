@@ -26,7 +26,7 @@ function metrics.new_collector(labels, deps)
     clock = deps.clock or now_ms,
     sampler = deps.sampler or sampler.new(),
     clients = 0, packets_in = 0, packets_out = 0, bytes_in = 0, bytes_out = 0,
-    errors = 0, disconnects = 0,
+    desyncs = 0, errors = 0, disconnects = 0,
     proc = histogram.new(),
   }, Collector)
   collector.last_flush_ms = collector.clock()
@@ -44,6 +44,7 @@ function Collector:add_packet_out(byte_count)
 end
 
 function Collector:add_clients(delta) self.clients = self.clients + delta end
+function Collector:add_desync() self.desyncs = self.desyncs + 1 end
 function Collector:add_error() self.errors = self.errors + 1 end
 function Collector:add_disconnect() self.disconnects = self.disconnects + 1 end
 function Collector:record_proc(micros) self.proc:record(micros) end
@@ -62,6 +63,7 @@ function Collector:flush()
     packets_in = self.packets_in, packets_out = self.packets_out,
     bytes_in = self.bytes_in, bytes_out = self.bytes_out,
     fanout_in = 0,
+    desyncs = self.desyncs,
     errors = self.errors,
     disconnects = self.disconnects,
     cpu_usec = sample.cpu_usec,
@@ -75,7 +77,7 @@ function Collector:flush()
   }
   self.last_flush_ms = now
   self.packets_in, self.packets_out, self.bytes_in, self.bytes_out = 0, 0, 0, 0
-  self.errors, self.disconnects = 0, 0
+  self.desyncs, self.errors, self.disconnects = 0, 0, 0
   return line
 end
 
@@ -83,7 +85,7 @@ local INTEGER_FIELDS = {
   "ts_ms", "interval_ms",
 }
 local COUNTER_FIELDS = {
-  "clients", "packets_in", "packets_out", "bytes_in", "bytes_out", "fanout_in", "errors", "disconnects",
+  "clients", "packets_in", "packets_out", "bytes_in", "bytes_out", "fanout_in", "desyncs", "errors", "disconnects",
   "cpu_usec", "mem_bytes",
 }
 local RUNTIME_FIELDS = { "heap_bytes", "gc_count", "gc_pause_max_us", "gc_pause_total_us" }
