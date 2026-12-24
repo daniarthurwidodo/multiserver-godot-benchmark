@@ -8,7 +8,21 @@ flags.DEFAULTS = {
   ws = ":9001",
   metrics = "server-metrics.jsonl",
   ["log-level"] = "info",
+  processes = "1",
 }
+
+local MIN_PROCESSES = 1
+local MAX_PROCESSES = 64
+
+-- Returns the process count as a number, or nil and an error text.
+local function parse_processes(text)
+  local count = text:match("^%d+$") and tonumber(text)
+  if not count or count < MIN_PROCESSES or count > MAX_PROCESSES then
+    return nil, string.format("flag -processes must be an integer from %d to %d, got %q",
+      MIN_PROCESSES, MAX_PROCESSES, text)
+  end
+  return count
+end
 
 -- Returns a table with every flag, or nil and an error text.
 function flags.parse(args)
@@ -29,6 +43,9 @@ function flags.parse(args)
     end
     index = index + 1
   end
+  local processes, err = parse_processes(config.processes)
+  if not processes then return nil, err end
+  config.processes = processes
   return config
 end
 

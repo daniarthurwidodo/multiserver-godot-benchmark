@@ -4,6 +4,9 @@ const DEFAULT_UDP_ADDRESS = ':9000';
 const DEFAULT_WS_ADDRESS = ':9001';
 const DEFAULT_METRICS_PATH = 'server-metrics.jsonl';
 const DEFAULT_LOG_LEVEL = 'info';
+const DEFAULT_PROCESSES = '1';
+export const MAX_PROCESSES = 64;
+const DIGITS_PATTERN = /^\d+$/;
 const FLAG_PREFIX_PATTERN = /^--?/;
 const VALUE_SEPARATOR = '=';
 
@@ -14,6 +17,7 @@ const FLAG_FIELDS = Object.freeze({
   ws: 'wsAddress',
   metrics: 'metricsPath',
   'log-level': 'logLevel',
+  processes: 'processes',
 });
 
 /**
@@ -30,6 +34,14 @@ function readFlag(args, index) {
   return { name: body, value: args[index + 1], used: 2 };
 }
 
+function parseProcessCount(text) {
+  const count = Number(text);
+  if (!DIGITS_PATTERN.test(text) || count < 1 || count > MAX_PROCESSES) {
+    throw new Error(`-processes must be an integer from 1 to ${MAX_PROCESSES}, got "${text}"`);
+  }
+  return count;
+}
+
 /**
  * Reads the command line flags of SPEC section 6.
  * @param {string[]} args
@@ -42,6 +54,7 @@ export function parseFlags(args) {
     wsAddress: DEFAULT_WS_ADDRESS,
     metricsPath: DEFAULT_METRICS_PATH,
     logLevel: DEFAULT_LOG_LEVEL,
+    processes: DEFAULT_PROCESSES,
   };
   let index = 0;
   while (index < args.length) {
@@ -50,5 +63,5 @@ export function parseFlags(args) {
     config[FLAG_FIELDS[name]] = value;
     index += used;
   }
-  return config;
+  return { ...config, processes: parseProcessCount(config.processes) };
 }

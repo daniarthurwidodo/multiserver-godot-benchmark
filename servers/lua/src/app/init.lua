@@ -6,6 +6,7 @@ local matchmaking = require("matchmaking")
 local session = require("session")
 local transport = require("transport")
 local constants = require("protocol.constants")
+local launcher = require("app.launcher")
 local log = require("protocol.log")
 local metrics = require("protocol.metrics")
 
@@ -97,13 +98,15 @@ local function start_running(sessions, collector, config)
   return running
 end
 
--- config: lang, scenario, udp, ws, metrics. Returns true after a clean stop, or nil and an error text.
-function app.run(config)
+-- config: lang, scenario, udp, ws, metrics, log-level, processes. script_path starts the workers.
+-- Returns true after a clean stop. Returns nil and an error text, or nil alone when the launcher logged the error.
+function app.run(config, script_path)
   local runtime_version, runtime_err = require_luajit()
   if not runtime_version then return nil, runtime_err end
   local scenario = constants.SCENARIO_BY_NAME[config.scenario]
   local setup = scenario and SCENARIO_SETUPS[scenario]
   if not setup then return nil, string.format("scenario %q is not available", config.scenario) end
+  if config.processes > 1 then return launcher.run(config, script_path) end
   log.info("server starting", "lang", config.lang, "scenario", config.scenario, "udp", config.udp,
     "ws", config.ws, "metrics", config.metrics, "luajit", runtime_version, "luv", uv.version_string())
   local collector = metrics.new_collector({ lang = config.lang, scenario = config.scenario })

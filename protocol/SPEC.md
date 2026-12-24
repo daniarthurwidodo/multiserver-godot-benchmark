@@ -177,7 +177,7 @@ Every server (all languages) follows these rules. The Go server is the reference
 
 ### Several processes (Node.js, Lua and Python only)
 
-A language with one thread of execution uses several processes on a 4 vCPU container. The flag is `-processes <n>` (default 1). Java, Go, Rust and C# use all cores in one process. They exit with code 1 and one `ERROR` line when `n` is above 1.
+A language with one thread of execution uses several processes on a 4 vCPU container. The flag is `-processes <n>` (default 1). Java, Go, Rust and C# use all cores in one process. They do not have this flag. An unknown flag stops the server with exit code 1 and one `ERROR` line.
 
 - With `n` above 1, the first process is the launcher. It starts `n` worker processes of the same program with `-processes 1`. The launcher does no network work. It stops the workers on SIGTERM and exits when one worker exits.
 - Worker `i` (0 to `n`−1) listens on UDP port `udp + i` and WebSocket port `ws + i`. It writes its metrics to `<metrics>.<i>` (for example `server.jsonl.0`). It sets `lang` and `scenario` as usual.

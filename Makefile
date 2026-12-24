@@ -13,6 +13,7 @@ help:
 	@echo "make bench SCENARIO=scenarios/echo-udp.json - run a scenario and make a report"
 	@echo "make build-stats SERVER=go - clean image build of one server; saves build time and image size"
 	@echo "make build-stats-all - the same for every server that has a Dockerfile"
+	@echo "make baselines PROFILE=dev FILTER=go- - write the baseline scenarios and run each one, one at a time"
 	@echo "make dashboard-data - write dashboard/public/data/runs.json from reports/benchmark.db"
 	@echo "make dashboard      - start the dashboard (npm run dev)"
 
@@ -48,3 +49,12 @@ build-stats: build
 
 build-stats-all: build
 	for server in $(SERVERS_WITH_DOCKERFILE); do ./bin/bench build $$server -engine $(ENGINE) || exit 1; done
+
+PROFILE ?= dev
+FILTER ?=
+
+baseline-files:
+	python3 scenarios/make_baselines.py --profile $(PROFILE) --engine $(ENGINE)
+
+baselines: build baseline-files
+	for file in scenarios/baseline/$(FILTER)*.json; do ./bin/bench run $$file || echo "FAILED $$file"; done

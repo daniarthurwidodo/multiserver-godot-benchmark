@@ -36,8 +36,22 @@ The image build fails when a unit test fails.
 
 ## Flags
 
-`-lang` (default `node`), `-scenario echo|room`, `-udp`, `-ws`, `-metrics`, `-log-level debug|info|warn|error`.
+`-lang` (default `node`), `-scenario echo|room`, `-udp`, `-ws`, `-metrics`, `-log-level debug|info|warn|error`, `-processes <n>` (default 1, from 1 to 64).
 Use one or two dashes. Use a space or `=` before the value.
+
+## Several processes
+
+With `-processes n` above 1, the program is a launcher. It does no network work. It starts `n` workers of the same program with `-processes 1`.
+Worker `i` listens on UDP port `udp + i` and WebSocket port `ws + i`. It writes its metrics to `<metrics>.<i>`.
+The launcher starts workers `n-1` to 1 first and waits for `GET /healthz` of each (up to 30 s). It starts worker 0 last.
+`/healthz` of worker 0 means that all workers are ready.
+
+Example with 4 processes on 4 vCPU. The server uses UDP 9000-9003, WebSocket 9100-9103 and the files `server.jsonl.0` to `server.jsonl.3`:
+
+`docker run --rm --cpus 4 -p 9000-9003:9000-9003/udp -p 9100-9103:9100-9103 -v "$PWD/reports:/metrics" mpbench-node-server -scenario room -udp :9000 -ws :9100 -processes 4 -metrics /metrics/server.jsonl`
+
+The launcher passes SIGTERM and SIGINT to the workers. It waits 5 s, then it sends SIGKILL. It exits 0.
+When a worker exits by itself, the launcher stops the others, logs one ERROR line and exits 1.
 
 ## Notes
 

@@ -4,6 +4,7 @@ import asyncio
 from dataclasses import asdict, dataclass
 from typing import Callable
 
+from mpbench.app.config import Config
 from mpbench.games import Echo, Room
 from mpbench.match import Game, PlayerOutput
 from mpbench.matchmaking import Matchmaker
@@ -11,15 +12,6 @@ from mpbench.protocol import applog, constants
 from mpbench.protocol.metrics import Collector, LineWriter
 from mpbench.session import Manager
 from mpbench.transport import WsServer, listen_udp
-
-
-@dataclass(frozen=True)
-class Config:
-    lang: str
-    scenario: str
-    udp_address: str
-    ws_address: str
-    metrics_path: str
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,5 @@
-"""Connects all modules."""
+"""Connects all modules.
 
-from mpbench.app.app import Config, find_scenario, run
-
-__all__ = ["Config", "find_scenario", "run"]
+This file imports nothing on purpose. The launcher (several processes) must start without the
+transport modules. Import `mpbench.app.app`, `mpbench.app.config` or `mpbench.app.launcher` directly.
+"""

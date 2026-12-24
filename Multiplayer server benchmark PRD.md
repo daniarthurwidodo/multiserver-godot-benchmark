@@ -532,9 +532,9 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 | T2.5 | Room scenario files | Orchestrator | Done | `scenarios/room-ws.json`, `scenarios/room-ws-smoke.json` |
 | T2.6 | Go passes the room E2E tests and a smoke run | Orchestrator | Done | `make check` and `make e2e` pass; room smoke run on Docker Desktop: 100 clients pass on 1 vCPU, 200 fail (the server CPU is at 100%) |
 | T2.7 | Echo and room servers in Java, Node.js, Rust, C#, Lua and Python | Language developers (6 in parallel) | Done | All six pass their unit tests in Docker and the full E2E suite (echo and room) against their image. The orchestrator re-ran the E2E suite for all seven images. |
-| T2.10 | Build time and image size (AC23): `bench build`, `builds` table, export, dashboard table | Load generator and frontend developers | In progress (code done; measurements pending) | Build time = wall time of a clean `docker build --no-cache`. Size = image size from `docker image inspect`. Measure on an idle machine, one language at a time. |
+| T2.10 | Build time and image size (AC23): `bench build`, `builds` table, export, dashboard table | Load generator and frontend developers | Done | First measurements are in "Build results" below (Mac, Docker Desktop: development only) | Build time = wall time of a clean `docker build --no-cache`. Size = image size from `docker image inspect`. Measure on an idle machine, one language at a time. |
 | T2.9 | Multi-process mode for Node.js, Lua and Python on 4 vCPU (and report merge of the process metrics files) | Orchestrator, then 3 language developers | In progress | SPEC section 6 "Several processes" and the report merge (`loadgen/report/merge.go`, tested) are done. The launchers in the three servers start after the single-process servers pass E2E. |
-| T2.8 | Baseline runs, 1 vCPU and 4 vCPU, seven languages | Orchestrator | To do | One run at a time. A Mac gives dev-only numbers. |
+| T2.8 | Baseline runs, 1 vCPU and 4 vCPU, seven languages | Orchestrator | To do | `make baselines` (42 scenario files from `scenarios/make_baselines.py`). Starts after T2.9. One run at a time. A Mac gives dev-only numbers. |
 
 ### M2 to M6
 
@@ -580,7 +580,7 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 | AC19, AC20 | To do | - | From M3 |
 | AC21 | Done | 7 of 7 | Each language has a boundary test with the Go table |
 | AC22 | To do | - | When racing and battle royale exist |
-| AC23 | Partly done | 0 of 7 | `make build-stats` and the dashboard table exist (tested with a fake engine). No real build is measured yet: run it on an idle machine after the servers exist. |
+| AC23 | Done | 7 of 7 | `make build-stats-all` stored one clean build for each server. Repeat on the Linux test machine. |
 
 ## Findings
 
@@ -653,6 +653,22 @@ A reviewer subagent read all the M1 code. A finding is closed only after a check
 | GdUnit4 | Not tested. The newest release (6.2.3) does not state that it supports Godot 4.8. Run its tests on 4.8 before use. |
 
 Conclusion: use the non-mono Godot 4.8 for the editor, import and export tasks. The mono build cannot export Godot 4 to the web.
+
+### Build results
+
+Clean `docker build --no-cache` of each server, one at a time, on an idle Mac with Docker Desktop (24 December 2026). Base images were already in the cache and the network was fast, so a first build on a new machine takes longer. The size is the image size from `docker image inspect` (content size). These numbers are for development only.
+
+| Language | Build time (s) | Image size (MiB) |
+| --- | --- | --- |
+| Go | 18 | 5 |
+| Rust | 30 | 9 |
+| Lua | 56 | 27 |
+| Python | 4 | 41 |
+| Node.js | 5 | 83 |
+| C# | 11 | 89 |
+| Java | 28 | 111 |
+
+Some builds ran the unit tests in a build stage. This time is part of the build time.
 
 ### M2 findings
 
