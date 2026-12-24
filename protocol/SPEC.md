@@ -174,3 +174,13 @@ Every server (all languages) follows these rules. The Go server is the reference
 - `proc_us` holds `server_proc_us` of each packet that the server sends in reply to a packet. The server measures from the socket read to the socket write.
 - Inside a container the server reads memory from `/sys/fs/cgroup/memory.current` (`mem_source` = `cgroup`) and CPU from `usage_usec` in `/sys/fs/cgroup/cpu.stat`. Outside a container, it uses the process values and `mem_source` = `process`.
 - Logs are JSON lines on stderr: `time`, `level`, `msg`, `service` (`<language>-server`). A rejected packet logs a `WARN` line `packet rejected` with `reason`, `remote` and, when known, `session`, `type`, `bytes`. The server writes at most 5 such lines each second and puts the number of dropped lines in `suppressed_since_last_log`.
+
+### Several processes (Node.js, Lua and Python only)
+
+A language with one thread of execution uses several processes on a 4 vCPU container. The flag is `-processes <n>` (default 1). Java, Go, Rust and C# use all cores in one process. They exit with code 1 and one `ERROR` line when `n` is above 1.
+
+- With `n` above 1, the first process is the launcher. It starts `n` worker processes of the same program with `-processes 1`. The launcher does no network work. It stops the workers on SIGTERM and exits when one worker exits.
+- Worker `i` (0 to `n`−1) listens on UDP port `udp + i` and WebSocket port `ws + i`. It writes its metrics to `<metrics>.<i>` (for example `server.jsonl.0`). It sets `lang` and `scenario` as usual.
+- Players of different workers are never in the same match. The load generator picks the worker: client N uses `targets[N mod length]`. A room has players of one worker only.
+- The launcher starts workers 1 to `n`−1 first. It starts worker 0 when the others answer `/healthz`. So `/healthz` of worker 0 means that all workers are ready.
+- The report merges the files `server.jsonl.0` to `server.jsonl.<n-1>` by line number: counters, `clients`, GC fields and histograms add up. `cpu_usec` and `mem_bytes` with `mem_source` = `cgroup` take the largest value, because all workers read the same cgroup.

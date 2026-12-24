@@ -13,6 +13,24 @@ var migrations = [][]string{
 		"ALTER TABLE runs ADD COLUMN server_mem_idle_bytes INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE steps ADD COLUMN server_mem_per_client_bytes INTEGER NOT NULL DEFAULT 0",
 	},
+	{ // version 2: build time and image size of each server (AC23)
+		`CREATE TABLE IF NOT EXISTS builds (
+		  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+		  lang          TEXT    NOT NULL,
+		  built_at      TEXT    NOT NULL,
+		  commit_hash   TEXT    NOT NULL,
+		  is_dirty      INTEGER NOT NULL,
+		  build_seconds REAL    NOT NULL,
+		  image_bytes   INTEGER NOT NULL,
+		  engine        TEXT    NOT NULL,
+		  os            TEXT    NOT NULL,
+		  arch          TEXT    NOT NULL,
+		  cpu_count     INTEGER NOT NULL,
+		  created_at    TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		  updated_at    TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		"CREATE INDEX IF NOT EXISTS idx_builds_lang ON builds (lang)",
+	},
 }
 
 // migrate runs every step above the version of the database, in one transaction.
@@ -47,4 +65,17 @@ func prepareDatabase(database *sql.DB) error {
 		return err
 	}
 	return migrate(database)
+}
+
+// openPrepared opens the report database and makes it ready for writes.
+func openPrepared(dbPath string) (*sql.DB, error) {
+	database, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		return nil, err
+	}
+	if err := prepareDatabase(database); err != nil {
+		database.Close()
+		return nil, err
+	}
+	return database, nil
 }

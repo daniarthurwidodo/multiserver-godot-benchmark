@@ -26,6 +26,19 @@ type ExportFile struct {
 	GeneratedAt string      `json:"generated_at"`
 	Sample      bool        `json:"sample"`
 	Runs        []ExportRun `json:"runs"`
+	// Builds lists the image builds, newest first within each language.
+	Builds []ExportBuild `json:"builds"`
+}
+
+type ExportBuild struct {
+	Lang         string     `json:"lang"`
+	BuiltAt      string     `json:"built_at"`
+	Commit       string     `json:"commit"`
+	Dirty        bool       `json:"dirty"`
+	BuildSeconds float64    `json:"build_seconds"`
+	ImageBytes   int64      `json:"image_bytes"`
+	Engine       string     `json:"engine"`
+	Host         ExportHost `json:"host"`
 }
 
 type ExportRun struct {
@@ -125,7 +138,31 @@ func ExportDatabase(dbPath string) (ExportFile, error) {
 		}
 		file.Runs = append(file.Runs, run)
 	}
-	return file, rows.Err()
+	if err := rows.Err(); err != nil {
+		return ExportFile{}, err
+	}
+	file.Builds, err = exportBuilds(database)
+	return file, err
+}
+
+func exportBuilds(database *sql.DB) ([]ExportBuild, error) {
+	rows, err := database.Query(`SELECT lang, built_at, commit_hash, is_dirty, build_seconds, image_bytes, engine,
+		os, arch, cpu_count FROM builds ORDER BY lang, built_at DESC, id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	builds := []ExportBuild{}
+	for rows.Next() {
+		var build ExportBuild
+		err := rows.Scan(&build.Lang, &build.BuiltAt, &build.Commit, &build.Dirty, &build.BuildSeconds,
+			&build.ImageBytes, &build.Engine, &build.Host.OS, &build.Host.Arch, &build.Host.CPUCount)
+		if err != nil {
+			return nil, err
+		}
+		builds = append(builds, build)
+	}
+	return builds, rows.Err()
 }
 
 func scanRun(rows *sql.Rows) (ExportRun, int64, error) {

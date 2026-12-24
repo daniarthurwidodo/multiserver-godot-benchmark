@@ -26,14 +26,22 @@ export function Badge({ icon, text, tone }: { icon: string; text: string; tone: 
   );
 }
 
+export function ReasonBadges({ reasons }: { reasons: ExclusionReason[] }) {
+  return (
+    <>
+      {reasons.map((reason) => (
+        <Badge key={reason} {...EXCLUSION_BADGES[reason]} tone={reason === "invalid" ? "bad" : "warn"} />
+      ))}
+    </>
+  );
+}
+
 export function RunBadges({ run }: { run: Run }) {
   const reasons = getExclusionReasons(run);
   return (
     <span className="badge-list">
       {reasons.length === 0 && <Badge icon="✔" text="valid" tone="ok" />}
-      {reasons.map((reason) => (
-        <Badge key={reason} {...EXCLUSION_BADGES[reason]} tone={reason === "invalid" ? "bad" : "warn"} />
-      ))}
+      <ReasonBadges reasons={reasons} />
       {!run.limit_found && <Badge icon="⚠" text="limit not found" tone="warn" />}
       {isStabilityRun(run) && <Badge icon="⏱" text="stability run" tone="ok" />}
     </span>

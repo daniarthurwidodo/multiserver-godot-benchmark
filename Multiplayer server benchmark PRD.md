@@ -171,6 +171,7 @@ Each server is one program and one Docker image, divided into modules with clear
 | --- | --- |
 | AC21 | The boundary check of each server passes |
 | AC22 | A new game needs changes only in `games` and `app` |
+| AC23 | The report shows the build time and the image size of each server |
 
 Start AC21 in Phase 1. Check AC22 when you add racing and battle royale.
 
@@ -251,6 +252,7 @@ The `dashboard/` folder has a web app (React, Vite and TypeScript) for the resul
 - Overview: the capacity of each language, as the median of 3 runs, with a flag when p99 differs by more than 15% between runs.
 - Compare: p99 latency, CPU, memory, GC pause and loss against the number of clients, one line for each language.
 - Run detail: the step table of the Markdown report, and charts of latency and memory over time for the 1-hour runs (AC12 and AC13).
+- Builds: build time and image size of each server (latest build of each language, with a flag for a build that is dirty or not from Linux).
 - The dashboard shows a clear warning for each run that is not valid: a run on a computer that is not Linux, a run with uncommitted changes, or a run where the load generator used too much CPU.
 
 ## Verification
@@ -266,6 +268,7 @@ Each acceptance criterion has a check that you can repeat. Do a check of the mea
 | AC5 | Do the manual test checklist in Godot | A signed checklist and a short video |
 | AC14 | Play a web client in Chrome and Firefox against a native client | The two clients complete the match with the same result |
 | AC6, AC7 | Run from a clean copy of the repository | The report contains all the metrics |
+| AC23 | Run `make build-stats SERVER=<language>` on an idle machine | One row in `builds` with the build time and the image size |
 | AC8 to AC11 | Increase the load until the server goes out of a limit | A capacity table for each language, scenario and transport |
 | AC12, AC13 | Run for 1 hour | Latency and memory charts |
 
@@ -529,7 +532,8 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 | T2.5 | Room scenario files | Orchestrator | Done | `scenarios/room-ws.json`, `scenarios/room-ws-smoke.json` |
 | T2.6 | Go passes the room E2E tests and a smoke run | Orchestrator | Done | `make check` and `make e2e` pass; room smoke run on Docker Desktop: 100 clients pass on 1 vCPU, 200 fail (the server CPU is at 100%) |
 | T2.7 | Echo and room servers in Java, Node.js, Rust, C#, Lua and Python | Language developers (6 in parallel) | In progress | |
-| T2.9 | Multi-process mode for Node.js, Lua and Python on 4 vCPU (and report merge of the process metrics files) | Orchestrator | To do | Starts after the single-process servers pass E2E |
+| T2.10 | Build time and image size (AC23): `bench build`, `builds` table, export, dashboard table | Load generator and frontend developers | In progress | Build time = wall time of a clean `docker build --no-cache`. Size = image size from `docker image inspect`. Measure on an idle machine, one language at a time. |
+| T2.9 | Multi-process mode for Node.js, Lua and Python on 4 vCPU (and report merge of the process metrics files) | Orchestrator, then 3 language developers | In progress | SPEC section 6 "Several processes" and the report merge (`loadgen/report/merge.go`, tested) are done. The launchers in the three servers start after the single-process servers pass E2E. |
 | T2.8 | Baseline runs, 1 vCPU and 4 vCPU, seven languages | Orchestrator | To do | One run at a time. A Mac gives dev-only numbers. |
 
 ### M2 to M6
@@ -576,6 +580,7 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 | AC19, AC20 | To do | - | From M3 |
 | AC21 | Partly done | 1 of 7 | Go boundary check passes |
 | AC22 | To do | - | When racing and battle royale exist |
+| AC23 | To do | 0 of 7 | T2.10 |
 
 ## Findings
 

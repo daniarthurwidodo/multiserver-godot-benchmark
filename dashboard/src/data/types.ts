@@ -3,10 +3,12 @@
 
 export const SCENARIOS = ["echo", "room", "fighting", "racing", "battle_royale"] as const;
 export const TRANSPORTS = ["udp", "ws"] as const;
+export const BUILD_ENGINES = ["docker", "podman"] as const;
 export const TIMELINE_SOURCES = ["loadgen", "server"] as const;
 
 export type Scenario = (typeof SCENARIOS)[number];
 export type Transport = (typeof TRANSPORTS)[number];
+export type BuildEngine = (typeof BUILD_ENGINES)[number];
 export type TimelineSource = (typeof TIMELINE_SOURCES)[number];
 
 export interface Host {
@@ -74,8 +76,21 @@ export interface Run {
   timeline: TimelinePoint[];
 }
 
+export interface Build {
+  lang: string;
+  built_at: string;
+  commit: string;
+  dirty: boolean;
+  build_seconds: number;
+  image_bytes: number;
+  engine: BuildEngine;
+  host: Host;
+}
+
 export interface RunsFile {
   generated_at: string;
   sample: boolean;
   runs: Run[];
+  // Optional: files written before AC23 have no builds. Newest first within each language.
+  builds?: Build[];
 }

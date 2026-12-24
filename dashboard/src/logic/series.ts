@@ -25,12 +25,14 @@ export const COMPARE_METRICS: CompareMetric[] = [
 // One row per client count. Each language key holds the median over its runs.
 export type CompareRow = Record<string, number>;
 
-export function getLanguages(runs: Run[]): string[] {
-  const present = new Set(runs.map((run) => run.lang));
+export function orderLanguages(languages: Iterable<string>): string[] {
+  const present = new Set(languages);
   const known = LANGUAGE_ORDER.filter((lang) => present.has(lang));
   const unknown = [...present].filter((lang) => !LANGUAGE_ORDER.includes(lang)).sort();
   return [...known, ...unknown];
 }
+
+export const getLanguages = (runs: Run[]): string[] => orderLanguages(runs.map((run) => run.lang));
 
 export function buildCompareRows(runs: Run[], metric: CompareMetric): CompareRow[] {
   const samples = new Map<number, Map<string, number[]>>();

@@ -16,14 +16,11 @@ var schemaSQL string
 
 // SaveSQLite stores a run in the report database. It replaces an earlier copy of the same run.
 func SaveSQLite(dbPath string, run *Run) error {
-	database, err := sql.Open("sqlite", dbPath)
+	database, err := openPrepared(dbPath)
 	if err != nil {
 		return err
 	}
 	defer database.Close()
-	if err := prepareDatabase(database); err != nil {
-		return err
-	}
 	transaction, err := database.Begin()
 	if err != nil {
 		return err

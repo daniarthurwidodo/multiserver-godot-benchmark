@@ -1,4 +1,4 @@
-import { SCENARIOS, TIMELINE_SOURCES, TRANSPORTS, type RunsFile } from "./types";
+import { BUILD_ENGINES, SCENARIOS, TIMELINE_SOURCES, TRANSPORTS, type RunsFile } from "./types";
 
 export class DataValidationError extends Error {}
 
@@ -61,6 +61,12 @@ const objectOf =
     }
   };
 
+const optional =
+  (check: Check): Check =>
+  (value, path) => {
+    if (value !== undefined) check(value, path);
+  };
+
 const hostCheck = objectOf({ os: text, arch: text, cpu_count: finiteNumber });
 const limitsCheck = objectOf({ rtt_p99_us: finiteNumber, error_rate: finiteNumber });
 
@@ -118,10 +124,22 @@ const runCheck = objectOf({
   timeline: arrayOf(timelinePointCheck),
 });
 
+const buildCheck = objectOf({
+  lang: text,
+  built_at: isoDate,
+  commit: text,
+  dirty: flag,
+  build_seconds: finiteNumber,
+  image_bytes: finiteNumber,
+  engine: oneOf(BUILD_ENGINES),
+  host: hostCheck,
+});
+
 const runsFileCheck = objectOf({
   generated_at: isoDate,
   sample: flag,
   runs: arrayOf(runCheck),
+  builds: optional(arrayOf(buildCheck)),
 });
 
 export function validateRunsFile(input: unknown): RunsFile {

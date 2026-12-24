@@ -1,5 +1,5 @@
 import { EmptyNotice, ErrorNotice, LoadingIndicator, SampleBanner } from "./components/Notices";
-import type { RunsFile } from "./data/types";
+import type { Build, RunsFile } from "./data/types";
 import { useFilters } from "./hooks/useFilters";
 import { useHashRoute } from "./hooks/useHashRoute";
 import { useRuns } from "./hooks/useRuns";
@@ -10,6 +10,7 @@ import { CompareView } from "./views/CompareView";
 import { OverviewView } from "./views/OverviewView";
 import { RunDetailView, RunNotFound } from "./views/RunDetailView";
 
+const NO_BUILDS: Build[] = [];
 const APP_TITLE = "Multiplayer server benchmark";
 
 function Nav({ route }: { route: Route }) {
@@ -35,7 +36,7 @@ function Dashboard({ file, route }: { file: RunsFile; route: Route }) {
   }
   if (filters === null) return <EmptyNotice text={EMPTY_STATE_TEXT} />;
   if (route.name === "compare") return <CompareView runs={file.runs} filters={filters} filterState={filterState} />;
-  return <OverviewView runs={file.runs} filters={filters} filterState={filterState} />;
+  return <OverviewView runs={file.runs} builds={file.builds ?? NO_BUILDS} filters={filters} filterState={filterState} />;
 }
 
 function Footer({ file }: { file: RunsFile | null }) {

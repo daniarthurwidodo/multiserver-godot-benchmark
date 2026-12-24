@@ -2,6 +2,8 @@
 //
 //	bench run [-out reports] [-db reports/benchmark.db] scenarios/echo-udp.json
 //	bench report [-db reports/benchmark.db] reports/<run folder>
+//	bench export [-db reports/benchmark.db] [-out runs.json]
+//	bench build <language> [-engine docker|podman] [-db reports/benchmark.db] [-root .]
 package main
 
 import (
@@ -39,7 +41,7 @@ const (
 	serverLogName     = "server.log"
 	// idleSettleTime gives the server time to write metrics lines with no clients. The report takes idle memory from them.
 	idleSettleTime = 3 * time.Second
-	usage          = "usage: bench run [-out dir] [-db file] <scenario.json> | bench report [-db file] <run folder> | bench export [-db file] [-out runs.json]"
+	usage          = "usage: bench run [-out dir] [-db file] <scenario.json> | bench report [-db file] <run folder> | bench export [-db file] [-out runs.json] | bench build <language> [-engine docker|podman] [-db file] [-root dir]"
 )
 
 func main() {
@@ -54,7 +56,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	commands := map[string]func(context.Context, []string) error{
-		commandRun: runCommand, commandReport: reportCommand, commandExport: exportCommand,
+		commandRun: runCommand, commandReport: reportCommand, commandExport: exportCommand, commandBuild: buildCommand,
 	}
 	command, known := commands[os.Args[1]]
 	if !known {

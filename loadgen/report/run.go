@@ -135,11 +135,14 @@ func readRequiredLines(path string) ([]metrics.Line, error) {
 
 // readServerLines needs the server file only when the scenario starts the server itself.
 func readServerLines(dir string, config scenario.Config) ([]metrics.Line, error) {
-	path := filepath.Join(dir, FileServer)
-	if len(config.Server.Command) > 0 {
-		return readRequiredLines(path)
+	lines, err := readProcessFiles(dir)
+	if err != nil {
+		return nil, err
 	}
-	return metrics.ReadLines(path)
+	if len(lines) == 0 && len(config.Server.Command) > 0 {
+		return nil, fmt.Errorf("%s is missing or has no lines", filepath.Join(dir, FileServer))
+	}
+	return lines, nil
 }
 
 func (run *Run) summarize() {

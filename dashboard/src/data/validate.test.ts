@@ -27,3 +27,18 @@ describe("validateRunsFile", () => {
     expect(() => validateRunsFile(null)).toThrow(/the file must be an object/);
   });
 });
+
+describe("validateRunsFile builds", () => {
+  const goodBuild = {
+    lang: "go", built_at: "2026-01-01T00:00:00Z", commit: "abc", dirty: false, build_seconds: 50,
+    image_bytes: 1000, engine: "docker", host: { os: "linux", arch: "amd64", cpu_count: 8 },
+  };
+  it("accepts a file with builds and a file without", () => {
+    expect(validateRunsFile({ ...makeFile([]), builds: [goodBuild] }).builds).toHaveLength(1);
+    expect(validateRunsFile(makeFile([])).builds).toBeUndefined();
+  });
+  it("names the field of a bad build", () => {
+    const badFile = { ...makeFile([]), builds: [{ ...goodBuild, engine: "lxc" }] };
+    expect(() => validateRunsFile(badFile)).toThrow(/builds\[0\]\.engine must be one of docker, podman/);
+  });
+});
