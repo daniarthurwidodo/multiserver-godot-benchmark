@@ -82,7 +82,9 @@ Reliability applies to UDP only. On WebSocket the fields stay 0 and receivers ig
 - The receiver delivers a reliable packet to the game once. It drops a packet that it saw before. It keeps the last 64 `seq` values of the sender for this check. A packet older than that window is a duplicate.
 - Delivery of reliable packets is not ordered. Each reliable message must make sense alone.
 - Acks travel in the headers of the packets that the receiver sends anyway (the fighting game sends inputs 60 times each second). If the receiver of a reliable packet has sent no packet for `ack_delay_ms` (20 ms), it sends an `event` of kind `ack` (reliable flag 0), which only carries the header fields.
-- The `join` is the one reliable message with its own rule (resend each second, see the rules above). A `welcome` is not reliable.
+- `ack_bits` names only the 32 packets before `ack`. A resent reliable packet can arrive when the receiver already has a `seq` more than 32 higher. No `ack_bits` can name it. In this case the receiver sends an `ack` event with a payload of 5 bytes: the kind byte (4), then the `seq` as u32 (little-endian). The sender treats this `seq` as acked. An `ack` event that only carries the header fields has a payload of 1 byte (the kind byte). Any other payload length is an invalid packet. The receiver may send this explicit ack for any duplicate reliable packet.
+- The `join` is the one reliable message with its own rule (resend each second, see the rules above). A `welcome` is not reliable. The server does not resend it.
+- A client takes its session ID from the `session` field of the first packet that it receives from the server, not only from `welcome`. A `match_start` can arrive before the `welcome`, and the `welcome` can be lost on UDP. A client that waits for the `welcome` before it sends an ack gets `unknown session` errors.
 - The metrics count a resent packet in `packets_out` and `bytes_out`. A dropped duplicate counts as nothing.
 
 ### Fighting flow (scenario ID 3)
@@ -93,11 +95,12 @@ Two players make one match. The simulation runs on the clients at `tick_hz` (60)
 2. When the second player joined, the server sends to both an `event` of kind `match_start` (reliable): payload = kind u8 (1), slot u8 (0 for the first player, 1 for the second), seed u32. The seed is the match ID (a counter of the server, from 1) XOR the xorshift32 seed of `constants.json`. Both clients start frame 0 after they get this event.
 3. Each client sends one `input` packet for each frame (unreliable). Payload = `frame` u32 (the newest frame), `count` u8 (1 to `input_redundancy_max` = 4), then `count` × `buttons` u16. The buttons are for the frames `frame − count + 1` to `frame`. This repeats older inputs, so one lost packet does not lose an input.
 4. The server sends the `input` payload, unchanged, to the other player only. It copies `client_time`, sets `session` to the receiver and `server_proc_us` to the time from the socket read to this write. A client does not receive its own input. A packet whose payload is not valid (shorter than 7 bytes, `count` 0 or above 4, wrong length) is dropped and counts one error.
-5. Every `checksum_interval_frames` (60) frames, each client sends an `event` of kind `checksum` (reliable): kind u8 (2), frame u32, hash u32. The hash is FNV-1a 32 of the state at the end of that frame.
+5. Frames count from 0. At the end of every frame `f` where `(f + 1) mod checksum_interval_frames` is 0 (59, 119, 179 ...), each client sends an `event` of kind `checksum` (reliable): kind u8 (2), frame u32, hash u32. The hash is FNV-1a 32 of the state at the end of that frame.
 6. The server keeps the first checksum of each frame. When the other player sends the checksum of the same frame, the server compares the two hashes. Equal: it forgets both. Different: it counts one `desyncs` and sends both players an `event` of kind `desync` (reliable): kind u8 (3), frame u32. It keeps at most 8 frames waiting for the second checksum, and drops the oldest.
 7. When the local simulation ends the match, the client sends a `result` (reliable): winner slot u8, final frame u32, final hash u32. When both results arrived, the server compares them. It sends both players a `result` (reliable): status u8 (0 = same, 1 = different), then the three fields of the first player's result. A difference counts one `desync`. After this the match is over. The players may leave.
 8. The load generator bots do not run the game. A bot sends inputs with buttons 0 for each frame, and a `checksum` with hash = FNV-1a 32 over the 8 bytes (seed u32, frame u32, both little-endian). Both bots of a match compute the same hash, so a real mismatch shows a server fault.
-9. The client-to-client delay is measured by the receiving bot: its clock now − `client_time` of the relayed input (both bots run in one process).
+9. In a fighting scenario file, `start_clients`, `step_clients` and `max_clients` count players. They must be even. 100 matches = 200 players.
+10. In a fighting run, the `rtt_us` histogram of the load generator holds the client-to-client delay, and `rtt_p99_us` limits it. The `proc_us` histogram of the load generator holds the `server_proc_us` of the relayed inputs. The delay is measured by the receiving bot: its clock now − `client_time` of the relayed input (both bots run in one process).
 
 Event kinds: 1 `match_start`, 2 `checksum`, 3 `desync`, 4 `ack`.
 
@@ -151,7 +154,6 @@ Event kinds: 1 `match_start`, 2 `checksum`, 3 `desync`, 4 `ack`.
 | rtt_us | histogram | Load generator. Round-trip time. |
 | proc_us | histogram | Server. `server_proc_us` of each reply. |
 | tick_us | histogram | Server. Tick time (games with a tick) |
-| c2c_us | histogram | Load generator. Client-to-client delay of relayed inputs (fighting). |
 
 ## 5. Scenario file and load steps
 

@@ -27,6 +27,7 @@ type fakeConn struct {
 	remote netip.AddrPort
 	sent   [][]byte
 	closes int
+	lossy  bool
 }
 
 func newFakeConn(port uint16) *fakeConn {
@@ -34,6 +35,7 @@ func newFakeConn(port uint16) *fakeConn {
 }
 
 func (conn *fakeConn) Remote() netip.AddrPort { return conn.remote }
+func (conn *fakeConn) IsLossy() bool          { return conn.lossy }
 func (conn *fakeConn) Close() error           { conn.closes++; return nil }
 func (conn *fakeConn) Send(data []byte) error {
 	conn.sent = append(conn.sent, append([]byte(nil), data...))

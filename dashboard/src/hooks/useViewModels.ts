@@ -1,7 +1,7 @@
 import { useMemo } from "react";
-import type { Build, Run, RunProgress } from "../data/types";
+import type { Build, PricesFile, Run, RunProgress } from "../data/types";
 import { buildLatestBuildRows } from "../logic/builds";
-import { buildCompareModel, buildOverviewModel, buildRunModel } from "../logic/models";
+import { buildCompareModel, buildCostModel, buildOverviewModel, buildRunCostLine, buildRunModel } from "../logic/models";
 import { buildProgressModel, type ProgressStatus } from "../logic/progress";
 import type { Filters } from "../logic/runs";
 import { orderLanguages } from "../logic/series";
@@ -27,4 +27,12 @@ export function useBuildRows(runs: Run[], builds: Build[]) {
 
 export function useProgressModel(progress: RunProgress | null, status: ProgressStatus, nowMs: number) {
   return useMemo(() => buildProgressModel(progress, status, nowMs), [progress, status, nowMs]);
+}
+
+export function useCostModel(runs: Run[], prices: PricesFile) {
+  return useMemo(() => buildCostModel(runs, prices), [runs, prices]);
+}
+
+export function useRunCostLine(run: Run, prices: PricesFile | null) {
+  return useMemo(() => buildRunCostLine(run, prices), [run, prices]);
 }

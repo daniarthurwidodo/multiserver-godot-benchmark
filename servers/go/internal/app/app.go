@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 
 	"mpbench/protocol"
 	"mpbench/protocol/metrics"
@@ -33,7 +34,14 @@ type runtime struct {
 	writer    *metrics.LineWriter
 }
 
-type gameBuilder func(output match.PlayerOutput) match.Game
+// gameParts is what one new match needs from the server.
+type gameParts struct {
+	output  match.PlayerOutput
+	desyncs games.DesyncCounter
+	matchID uint32
+}
+
+type gameBuilder func(parts gameParts) match.Game
 
 type scenarioSetup struct {
 	build           gameBuilder
@@ -43,12 +51,18 @@ type scenarioSetup struct {
 // A new scenario needs one line here and one file in games.
 var scenarioSetups = map[protocol.Scenario]scenarioSetup{
 	protocol.ScenarioEcho: {
-		build:           func(output match.PlayerOutput) match.Game { return games.NewEcho(output) },
+		build:           func(parts gameParts) match.Game { return games.NewEcho(parts.output) },
 		playersPerMatch: 1,
 	},
 	protocol.ScenarioRoom: {
-		build:           func(output match.PlayerOutput) match.Game { return games.NewRoom(output) },
+		build:           func(parts gameParts) match.Game { return games.NewRoom(parts.output) },
 		playersPerMatch: protocol.RoomSize,
+	},
+	protocol.ScenarioFighting: {
+		build: func(parts gameParts) match.Game {
+			return games.NewFighting(parts.output, parts.desyncs, parts.matchID)
+		},
+		playersPerMatch: protocol.FightingPlayers,
 	},
 }
 
@@ -56,14 +70,17 @@ func Run(ctx context.Context, config Config) error {
 	scenario, found := protocol.ParseScenario(config.Scenario)
 	setup, available := scenarioSetups[scenario]
 	if !found || !available {
-		return fmt.Errorf("scenario %q is not available", config.Scenario)
+		return fmt.Errorf("unknown scenario %q: use echo, room or fighting", config.Scenario)
 	}
 	slog.Info("server starting", "config", config)
 	collector := metrics.NewCollector(metrics.Labels{
 		Source: metrics.SourceServer, Lang: config.Lang, Scenario: config.Scenario,
 	})
 	sessions := session.NewManager(scenario, collector)
-	factory := func() match.Game { return setup.build(sessions) }
+	var matchCount atomic.Uint32
+	factory := func() match.Game {
+		return setup.build(gameParts{output: sessions, desyncs: collector, matchID: matchCount.Add(1)})
+	}
 	sessions.SetListener(matchmaking.New(factory, setup.playersPerMatch, collector))
 
 	udpServer, err := transport.ListenUDP(config.UDPAddress, sessions)
@@ -93,6 +110,7 @@ func (running runtime) serveUntilDone(ctx context.Context) {
 		background.Go(task)
 	}
 	background.Go(func() { running.sessions.RunSweeper(ctx) })
+	background.Go(func() { running.sessions.RunReliability(ctx) })
 	background.Go(func() { running.collector.Run(ctx, running.writer, nil) })
 	<-ctx.Done()
 	closeAndLog("UDP server", running.udpServer)

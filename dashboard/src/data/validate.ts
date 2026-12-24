@@ -1,4 +1,4 @@
-import { BUILD_ENGINES, PROGRESS_STATES, SCENARIOS, TIMELINE_SOURCES, TRANSPORTS, type RunProgress, type RunsFile } from "./types";
+import { BUILD_ENGINES, MEM_SOURCES, PRICE_STATUSES, PROGRESS_STATES, SCENARIOS, TIMELINE_SOURCES, TRANSPORTS, type PricesFile, type RunProgress, type RunsFile } from "./types";
 
 export class DataValidationError extends Error {}
 
@@ -6,6 +6,7 @@ type Check = (value: unknown, path: string) => void;
 
 const RUNS_FILE_NAME = "runs.json";
 const PROGRESS_FILE_NAME = "progress.json";
+const PRICES_FILE_NAME = "prices.json";
 
 function describe(value: unknown): string {
   if (value === undefined) return "a missing value";
@@ -93,6 +94,8 @@ const stepCheck = objectOf({
   loadgen_cpu_percent: finiteNumber,
   server_cpu_percent: finiteNumber,
   server_mem_peak_bytes: finiteNumber,
+  server_mem_per_client_bytes: optional(finiteNumber),
+  mem_source: optional(oneOf(MEM_SOURCES)),
   server_gc_pause_max_us: finiteNumber,
   passed: flag,
   fail_reasons: text,
@@ -126,6 +129,7 @@ const runCheck = objectOf({
   capacity_clients: finiteNumber,
   host: hostCheck,
   server_command: arrayOf(text),
+  server_mem_idle_bytes: optional(finiteNumber),
   limits: limitsCheck,
   steps: arrayOf(stepCheck),
   timeline: arrayOf(timelinePointCheck),
@@ -182,6 +186,7 @@ const progressCheck = objectOf({
   elapsed_seconds: finiteNumber,
   last_p99_us: finiteNumber,
   errors: finiteNumber,
+  server_mem_bytes: optional(finiteNumber),
   capacity_clients: optional(finiteNumber),
   message: optional(text),
   queue: optional(nullable(objectOf({ index: finiteNumber, total: finiteNumber }))),
@@ -190,4 +195,37 @@ const progressCheck = objectOf({
 export function validateRunProgress(input: unknown): RunProgress {
   validateFile(progressCheck, PROGRESS_FILE_NAME, input);
   return input as RunProgress;
+}
+
+const providerCheck = objectOf({
+  id: text,
+  name: text,
+  instance: text,
+  vcpu: finiteNumber,
+  ram_gib: finiteNumber,
+  hourly_usd: nullable(finiteNumber),
+  monthly_usd: nullable(finiteNumber),
+  status: oneOf(PRICE_STATUSES),
+  source_url: text,
+  note: text,
+});
+
+const pricesCheck = objectOf({
+  updated_at: isoDate,
+  currency: text,
+  hours_per_month: finiteNumber,
+  providers: arrayOf(providerCheck),
+  benchmark_plan: objectOf({
+    machines: finiteNumber,
+    hours_low: finiteNumber,
+    hours_mid: finiteNumber,
+    hours_high: finiteNumber,
+    setup_hours: finiteNumber,
+    note: text,
+  }),
+});
+
+export function validatePricesFile(input: unknown): PricesFile {
+  validateFile(pricesCheck, PRICES_FILE_NAME, input);
+  return input as PricesFile;
 }

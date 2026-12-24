@@ -35,6 +35,7 @@ type wsPeer struct {
 }
 
 func (peer *wsPeer) Remote() netip.AddrPort { return peer.remote }
+func (peer *wsPeer) IsLossy() bool          { return false }
 
 func (peer *wsPeer) Send(data []byte) error {
 	ctx, cancel := context.WithTimeout(context.Background(), writeTimeout)

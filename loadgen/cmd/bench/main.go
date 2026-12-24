@@ -121,6 +121,7 @@ func executeAndReport(ctx context.Context, config scenario.Config, options runOp
 	if err != nil {
 		return 0, err
 	}
+	setup.progress.SetRunDir(setup.dir)
 	logFile, err := os.OpenFile(filepath.Join(setup.dir, report.FileBenchLog), os.O_CREATE|os.O_WRONLY|os.O_APPEND, applog.FileMode)
 	if err != nil {
 		return 0, err

@@ -1,6 +1,6 @@
 import type { Run } from "../data/types";
 import { RERUN_P99_VARIATION_THRESHOLD, type SummaryFlag } from "./constants";
-import { groupRunsByLanguage, isDevelopmentRun, selectComparedRuns } from "./runs";
+import { findCapacityStep, groupRunsByLanguage, isDevelopmentRun, selectComparedRuns } from "./runs";
 import { median, relativeSpread } from "./stats";
 
 export interface LanguageSummary {
@@ -15,8 +15,7 @@ export interface LanguageSummary {
 }
 
 export function getP99AtCapacityUs(run: Run): number | null {
-  const capacityStep = run.steps.find((step) => step.passed && step.clients === run.capacity_clients);
-  return capacityStep ? capacityStep.rtt_p99_us : null;
+  return findCapacityStep(run)?.rtt_p99_us ?? null;
 }
 
 export const needsRerun = (p99Values: number[]): boolean =>

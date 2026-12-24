@@ -3,12 +3,6 @@ import type { Scenario, Transport } from "../data/types";
 export const REFERENCE_OS = "linux";
 export const RERUN_P99_VARIATION_THRESHOLD = 0.15;
 
-export const STABILITY_RUN_MIN_SECONDS = 3600;
-export const STABILITY_REFERENCE_START_MINUTE = 10;
-export const STABILITY_REFERENCE_END_MINUTE = 20;
-export const STABILITY_LAST_WINDOW_MINUTES = 10;
-export const STABILITY_MAX_MEMORY_CHANGE = 0.1;
-
 export const SECONDS_PER_MINUTE = 60;
 export const SECONDS_PAD_WIDTH = 2;
 export const MILLISECONDS_PER_SECOND = 1000;
@@ -19,11 +13,13 @@ export const PROGRESS_VISIBLE_AFTER_END_MS = 10 * 60_000;
 export const MICROSECONDS_PER_MILLISECOND = 1000;
 export const MICROSECONDS_PER_SECOND = 1_000_000;
 export const MILLISECONDS_PER_MINUTE = 60_000;
+export const BYTES_PER_KIB = 1024;
 export const BYTES_PER_MIB = 1024 * 1024;
 export const PERCENT_FACTOR = 100;
 
 export const MS_DECIMALS = 2;
 export const MIB_DECIMALS = 1;
+export const KIB_DECIMALS = 1;
 export const CPU_DECIMALS = 1;
 export const PERCENT_DECIMALS = 2;
 export const AXIS_INTEGER_FROM = 100;
@@ -32,6 +28,17 @@ export const DEV_BANNER_TEXT = "Development run, not a valid benchmark";
 export const SAMPLE_BANNER_TEXT = "SAMPLE DATA";
 export const EMPTY_STATE_TEXT =
   "No runs yet. Run `make bench SCENARIO=scenarios/echo-udp.json`, then `make dashboard-data`.";
+export const COST_SCENARIO: Scenario = "echo";
+export const COST_TRANSPORT: Transport = "udp";
+export const COST_VCPU = 4;
+export const COST_PLAYERS_UNIT = 1000;
+export const MONEY_DECIMALS = 2;
+export const HOURLY_MONEY_DECIMALS = 4;
+export const PRICE_NOT_SET_TEXT = "price not set";
+export const COST_DISCLAIMER = "Estimate. One server instance. Mac and Docker Desktop runs are for development only.";
+export const NO_PRICES_TEXT = "No prices.json found. Add public/data/prices.json to see the cost views.";
+export const NOT_AVAILABLE_TEXT = "n/a";
+export const PROCESS_MEMORY_NOTE = "Process memory, not a container value.";
 export const UNKNOWN_VCPU_LABEL = "unknown";
 
 export const SCENARIO_LABELS: Record<Scenario, string> = {
@@ -66,6 +73,9 @@ export const LANGUAGE_COLORS: Record<string, string> = {
   lua: "#CC79A7",
   python: "#8C8C8C",
 };
+// One fixed colour for each provider (Okabe-Ito).
+export const PROVIDER_COLORS: Record<string, string> = { aws: "#E69F00", digitalocean: "#0072B2", tencent: "#009E73" };
+export const FALLBACK_PROVIDER_COLOR = "#7A7A7A";
 export const FALLBACK_LANGUAGE_COLOR = "#7A7A7A";
 
 export type ExclusionReason = "invalid" | "dirty" | "development";

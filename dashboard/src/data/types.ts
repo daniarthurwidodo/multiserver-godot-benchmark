@@ -4,12 +4,16 @@
 export const SCENARIOS = ["echo", "room", "fighting", "racing", "battle_royale"] as const;
 export const TRANSPORTS = ["udp", "ws"] as const;
 export const BUILD_ENGINES = ["docker", "podman"] as const;
+export const MEM_SOURCES = ["cgroup", "process", ""] as const;
+export const PRICE_STATUSES = ["third-party", "estimate", "unknown"] as const;
 export const PROGRESS_STATES = ["running", "finished", "failed"] as const;
 export const TIMELINE_SOURCES = ["loadgen", "server"] as const;
 
 export type Scenario = (typeof SCENARIOS)[number];
 export type Transport = (typeof TRANSPORTS)[number];
 export type BuildEngine = (typeof BUILD_ENGINES)[number];
+export type MemSource = (typeof MEM_SOURCES)[number];
+export type PriceStatus = (typeof PRICE_STATUSES)[number];
 export type ProgressState = (typeof PROGRESS_STATES)[number];
 export type TimelineSource = (typeof TIMELINE_SOURCES)[number];
 
@@ -40,6 +44,9 @@ export interface Step {
   loadgen_cpu_percent: number;
   server_cpu_percent: number;
   server_mem_peak_bytes: number;
+  // Optional: files from before AC15 lack them. A value of 0 means unknown.
+  server_mem_per_client_bytes?: number;
+  mem_source?: MemSource;
   server_gc_pause_max_us: number;
   passed: boolean;
   fail_reasons: string;
@@ -73,6 +80,8 @@ export interface Run {
   capacity_clients: number;
   host: Host;
   server_command: string[];
+  // Optional, 0 = unknown.
+  server_mem_idle_bytes?: number;
   limits: Limits;
   steps: Step[];
   timeline: TimelinePoint[];
@@ -122,8 +131,42 @@ export interface RunProgress {
   elapsed_seconds: number;
   last_p99_us: number;
   errors: number;
+  // Optional, 0 = unknown.
+  server_mem_bytes?: number;
   // Optional: the writer may leave them out until the run ends.
   capacity_clients?: number;
   message?: string;
   queue?: RunQueue | null;
+}
+
+// Contract for public/data/prices.json. The owner edits this file by hand.
+// A price of null means "not set": never show it as 0.
+export interface CloudProvider {
+  id: string;
+  name: string;
+  instance: string;
+  vcpu: number;
+  ram_gib: number;
+  hourly_usd: number | null;
+  monthly_usd: number | null;
+  status: PriceStatus;
+  source_url: string;
+  note: string;
+}
+
+export interface BenchmarkPlan {
+  machines: number;
+  hours_low: number;
+  hours_mid: number;
+  hours_high: number;
+  setup_hours: number;
+  note: string;
+}
+
+export interface PricesFile {
+  updated_at: string;
+  currency: string;
+  hours_per_month: number;
+  providers: CloudProvider[];
+  benchmark_plan: BenchmarkPlan;
 }

@@ -18,6 +18,8 @@ type Swarm struct {
 	cancel  context.CancelFunc
 	bots    sync.WaitGroup
 	started int
+	// joinLock makes the two joins of a fighting pair follow each other.
+	joinLock sync.Mutex
 }
 
 func NewSwarm(ctx context.Context, config scenario.Config, collector *metrics.Collector) *Swarm {
@@ -28,6 +30,10 @@ func NewSwarm(ctx context.Context, config scenario.Config, collector *metrics.Co
 // Add starts count more bots. Bot number N uses target N mod the number of targets.
 func (swarm *Swarm) Add(count int) {
 	scenarioID, _ := protocol.ParseScenario(swarm.config.Scenario)
+	if scenarioID == protocol.ScenarioFighting {
+		swarm.addPairs(count / protocol.FightingPlayers)
+		return
+	}
 	for range count {
 		settings := botConfig{
 			transport:    swarm.config.Transport,
@@ -39,6 +45,21 @@ func (swarm *Swarm) Add(count int) {
 		newcomer := newBot(settings, swarm.metrics, swarm.started)
 		swarm.started++
 		swarm.bots.Go(func() { newcomer.run(swarm.ctx) })
+	}
+}
+
+// addPairs starts count pairs of fighting bots. A pair uses the target of its number.
+// The clients of a fighting scenario are players: the scenario file allows an even number only.
+func (swarm *Swarm) addPairs(count int) {
+	for range count {
+		settings := botConfig{
+			transport:  swarm.config.Transport,
+			target:     swarm.config.Targets[swarm.started/protocol.FightingPlayers%len(swarm.config.Targets)],
+			scenarioID: protocol.ScenarioFighting,
+		}
+		pair := newPairRunner(settings, swarm.metrics, &swarm.joinLock)
+		swarm.started += protocol.FightingPlayers
+		swarm.bots.Go(func() { pair.run(swarm.ctx) })
 	}
 }
 

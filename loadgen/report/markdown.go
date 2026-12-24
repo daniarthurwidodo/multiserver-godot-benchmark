@@ -27,6 +27,7 @@ func WriteMarkdown(run *Run) (string, error) {
 	text.WriteString(capacityText(run))
 	text.WriteString(stepTable(run))
 	text.WriteString(fanoutTable(run))
+	text.WriteString(fightingTable(run))
 	text.WriteString("\nRTT and Srv proc p99 in ms. Throughput is replies per second. CPU is the share of the whole machine for the load generator and of one CPU for the server. ")
 	text.WriteString("Loss % is lost packets (sent minus replies) of sent packets. A step fails when (lost packets + errors) / sent packets, or disconnects / clients, is above the error rate limit. ")
 	text.WriteString("Srv mem/client is (step peak memory - idle memory) / clients. Warm-up data is not in the table.\n")
@@ -108,7 +109,25 @@ func fanoutTable(run *Run) string {
 		return ""
 	}
 	return "\n| Step | Clients | Fan-out in/s |\n| --- | --- | --- |\n" + rows.String() +
-		"\nFan-out in/s is room messages from other players per second. They are not in Replies/s or Loss %.\n"
+		"\nFan-out in/s is room messages or relayed fighting inputs from other players per second. They are not in Replies/s or Loss %.\n"
+}
+
+// fightingTable shows the fighting metrics. In a fighting run, p50 to Max in the main table are the
+// client-to-client delay (c2c), and Loss % is 0 because inputs get no reply. Relay is the server relay time.
+func fightingTable(run *Run) string {
+	if run.Config.Scenario != fightingScenario {
+		return ""
+	}
+	var text strings.Builder
+	text.WriteString("\n| Step | Clients | Desyncs | c2c p50 | c2c p99 | Relay p50 | Relay p99 |\n| --- | --- | --- | --- | --- | --- | --- |\n")
+	for _, step := range run.Steps {
+		fmt.Fprintf(&text, "| %d | %d | %d | %.2f | %.2f | %.2f | %.2f |\n", step.Step, step.Clients, step.Desyncs,
+			microsToMillis(step.C2CP50Us()), microsToMillis(step.C2CP99Us()),
+			microsToMillis(step.RelayProcP50Us), microsToMillis(step.RelayProcP99Us))
+	}
+	text.WriteString("\nFighting: c2c is the client-to-client delay of relayed inputs in ms (it is the RTT of the limits and of the main table). ")
+	text.WriteString("Relay is the server relay time in ms. A desync fails the step.\n")
+	return text.String()
 }
 
 func microsToMillis(us uint32) float64 { return float64(us) / usPerMs }

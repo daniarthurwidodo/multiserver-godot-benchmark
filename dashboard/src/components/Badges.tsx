@@ -1,7 +1,7 @@
 import type { Run } from "../data/types";
 import type { ExclusionReason, SummaryFlag } from "../logic/constants";
 import { FLAG_LABELS } from "../logic/constants";
-import { getExclusionReasons, isStabilityRun } from "../logic/runs";
+import { getExclusionReasons } from "../logic/runs";
 
 const EXCLUSION_BADGES: Record<ExclusionReason, { icon: string; text: string }> = {
   invalid: { icon: "✖", text: "invalid" },
@@ -43,7 +43,6 @@ export function RunBadges({ run }: { run: Run }) {
       {reasons.length === 0 && <Badge icon="✔" text="valid" tone="ok" />}
       <ReasonBadges reasons={reasons} />
       {!run.limit_found && <Badge icon="⚠" text="limit not found" tone="warn" />}
-      {isStabilityRun(run) && <Badge icon="⏱" text="stability run" tone="ok" />}
     </span>
   );
 }

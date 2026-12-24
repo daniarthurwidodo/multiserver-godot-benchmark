@@ -1,7 +1,7 @@
 import type { Run, Step } from "../data/types";
 import { LANGUAGE_ORDER } from "./constants";
 import { median } from "./stats";
-import { bytesToMib, fractionToPercent, usToMs } from "./units";
+import { bytesToMib, fractionToPercent, isKnownBytes, usToMs } from "./units";
 
 export const CLIENTS_KEY = "clients";
 
@@ -11,13 +11,14 @@ export interface CompareMetric {
   key: CompareMetricKey;
   title: string;
   unitLabel: string;
-  pick: (step: Step) => number;
+  // Null when the step has no value (for example unknown memory). The chart skips it.
+  pick: (step: Step) => number | null;
 }
 
 export const COMPARE_METRICS: CompareMetric[] = [
   { key: "p99", title: "p99 round-trip time", unitLabel: "ms", pick: (step) => usToMs(step.rtt_p99_us) },
   { key: "cpu", title: "Server CPU", unitLabel: "%", pick: (step) => step.server_cpu_percent },
-  { key: "memory", title: "Server memory peak", unitLabel: "MiB", pick: (step) => bytesToMib(step.server_mem_peak_bytes) },
+  { key: "memory", title: "Server memory peak", unitLabel: "MiB", pick: (step) => (isKnownBytes(step.server_mem_peak_bytes) ? bytesToMib(step.server_mem_peak_bytes) : null) },
   { key: "gc", title: "GC pause max", unitLabel: "µs", pick: (step) => step.server_gc_pause_max_us },
   { key: "loss", title: "Packet loss", unitLabel: "%", pick: (step) => fractionToPercent(step.loss_rate) },
 ];
@@ -40,6 +41,7 @@ export function buildCompareRows(runs: Run[], metric: CompareMetric): CompareRow
     run.steps.map((step) => ({ lang: run.lang, clients: step.clients, value: metric.pick(step) })),
   );
   for (const { lang, clients, value } of points) {
+    if (value === null) continue;
     const byLang = samples.get(clients) ?? new Map<string, number[]>();
     byLang.set(lang, [...(byLang.get(lang) ?? []), value]);
     samples.set(clients, byLang);

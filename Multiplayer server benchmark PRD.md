@@ -203,12 +203,11 @@ Capacity is the largest load step that stays in all limits for 10 minutes. Use 2
 | AC10 | Racing | Tick time less than 16.7 ms |
 | AC11 | Battle royale | Tick time less than 50 ms |
 
-### Stability
+### Stability (removed)
 
-| ID | Criterion |
-| --- | --- |
-| AC12 | Each game runs 1 hour at 70% of capacity (4 vCPU, UDP), with no crash, in its limit |
-| AC13 | Memory in the last 10 minutes is not more than 10% different from minutes 10 to 20 |
+The owner removed the long stability test on 24 December 2026. AC12 (a long run at 70% of capacity) and AC13 (stable memory over the run) do not exist any more. The numbers AC12 and AC13 stay unused, so the other AC numbers do not change.
+
+The benchmark makes no claim about crashes, slow memory leaks or garbage collector drift over a long time. The final report must say this in the list of limits. Memory is still measured: idle memory and memory for each client (AC15).
 
 A server that does not get to a capacity target is a result, not a project failure. The limits are initial values. Change them after the first runs.
 
@@ -251,7 +250,7 @@ The `dashboard/` folder has a web app (React, Vite and TypeScript) for the resul
 
 - Overview: the capacity of each language, as the median of 3 runs, with a flag when p99 differs by more than 15% between runs.
 - Compare: p99 latency, CPU, memory, GC pause and loss against the number of clients, one line for each language.
-- Run detail: the step table of the Markdown report, and charts of latency and memory over time for the 1-hour runs (AC12 and AC13).
+- Run detail: the step table of the Markdown report, and charts of latency and memory over time for each step.
 - Builds: build time and image size of each server (latest build of each language, with a flag for a build that is dirty or not from Linux).
 - The dashboard shows a clear warning for each run that is not valid: a run on a computer that is not Linux, a run with uncommitted changes, or a run where the load generator used too much CPU.
 
@@ -270,7 +269,6 @@ Each acceptance criterion has a check that you can repeat. Do a check of the mea
 | AC6, AC7 | Run from a clean copy of the repository | The report contains all the metrics |
 | AC23 | Run `make build-stats SERVER=<language>` on an idle machine | One row in `builds` with the build time and the image size |
 | AC8 to AC11 | Increase the load until the server goes out of a limit | A capacity table for each language, scenario and transport |
-| AC12, AC13 | Run for 1 hour | Latency and memory charts |
 
 **Measurement checks**
 
@@ -337,7 +335,7 @@ Use SQLite for all database functions. The game loop does not use the database. 
 
 ## Memory
 
-Compare the memory for each client and the memory stability. Do not use only one peak value.
+Compare the memory for each client (AC15). Do not use only one peak value.
 
 | Metric | How to measure |
 | --- | --- |
@@ -455,12 +453,11 @@ Each phase matches one milestone. Do not start a phase until the previous phase 
 
 ### Phase 6: Report (M6)
 
-1. Run the 1-hour tests and the memory cycles.
-2. Compare the results of the seven languages.
-3. Write the findings and the limits of the tests.
-4. Repeat one result from a clean copy of the repository.
+1. Compare the results of the seven languages.
+2. Write the findings and the limits of the tests. Say that there is no long-run stability test.
+3. Repeat one result from a clean copy of the repository.
 
-**Exit check:** AC12, AC13, AC16 and AC17 pass.
+**Exit check:** AC16 and AC17 pass.
 
 The optional scenarios (match results in SQLite and ready-made servers) start after Phase 6.
 
@@ -475,7 +472,7 @@ For each milestone, build one scenario in Go first. Then build it in the other s
 | M3 Fighting | Seven servers and the Godot client, native and web | AC4, AC5, AC9, AC14 |
 | M4 Racing | Seven servers and the Godot client | AC2, AC5, AC10, AC14 |
 | M5 Battle royale | Seven servers and the Godot client | AC2, AC5, AC11, AC14 |
-| M6 Report | Long runs, memory cycles, comparison and limits | AC12, AC13, AC16, AC17; you can repeat the results from the repository |
+| M6 Report | Comparison and limits | AC16, AC17; you can repeat the results from the repository |
 
 | Risk | Mitigation |
 | --- | --- |
@@ -533,7 +530,9 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 | T2.6 | Go passes the room E2E tests and a smoke run | Orchestrator | Done | `make check` and `make e2e` pass; room smoke run on Docker Desktop: 100 clients pass on 1 vCPU, 200 fail (the server CPU is at 100%) |
 | T2.7 | Echo and room servers in Java, Node.js, Rust, C#, Lua and Python | Language developers (6 in parallel) | Done | All six pass their unit tests in Docker and the full E2E suite (echo and room) against their image. The orchestrator re-ran the E2E suite for all seven images. |
 | T2.10 | Build time and image size (AC23): `bench build`, `builds` table, export, dashboard table | Load generator and frontend developers | Done | First measurements are in "Build results" below (Mac, Docker Desktop: development only) | Build time = wall time of a clean `docker build --no-cache`. Size = image size from `docker image inspect`. Measure on an idle machine, one language at a time. |
-| T2.11 | Live run progress: `bench run` writes `progress.json`; the dashboard shows it | Loadgen and dashboard agents | In progress | Loadgen part done (unit tests only). Not yet checked with a real run. |
+| T2.11 | Live run progress: `bench run` writes `progress.json`; the dashboard shows it | Loadgen and dashboard agents | Done, one check open | Both parts pass their tests. The panel was checked with faked files. A real `bench run` check waits for the baselines. |
+| T2.13 | RAM usage in the dashboard: idle, peak and per client, in the run page, compare charts and the live panel | Loadgen and dashboard agents | Done (tests and sample data; real data after the baselines) | Export fields `server_mem_idle_bytes`, `server_mem_peak_bytes`, `server_mem_per_client_bytes`, `mem_source`; progress field `server_mem_bytes` |
+| T2.14 | Cost in the dashboard: provider prices (AWS, DigitalOcean, Tencent), cost per 1,000 players per month, cost of the benchmark | Dashboard agent | Done | Page `#/cost`. Data in `dashboard/public/data/prices.json`. Tencent price is not set. All prices are estimates. |
 | T2.9 | Multi-process mode for Node.js, Lua and Python on 4 vCPU (and report merge of the process metrics files) | Orchestrator, then 3 language developers | In progress | SPEC section 6 "Several processes" and the report merge (`loadgen/report/merge.go`, tested) are done. The launchers in the three servers start after the single-process servers pass E2E. |
 | T2.8 | Baseline runs, 1 vCPU and 4 vCPU, seven languages | Orchestrator | To do | `make baselines` (42 scenario files from `scenarios/make_baselines.py`). Starts after T2.9. One run at a time. A Mac gives dev-only numbers. |
 
@@ -545,16 +544,16 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 | M3 Fighting | UDP reliability and matchmaking in Go; input relay and checksums; Godot client (native and web); other six languages; runs (AC4, AC5, AC9, AC14) | To do |
 | M4 Racing | Car physics in Go; replay and state hashes; prediction and interpolation in the client; other six languages; runs (AC2, AC5, AC10, AC14) | To do |
 | M5 Battle royale | Movement, hits and zone in Go; interest management; client scene; other six languages; runs (AC2, AC5, AC11, AC14) | To do |
-| M6 Report | 1-hour runs and memory cycles; comparison; findings and limits; repeat one result from a clean copy (AC12, AC13, AC16, AC17) | To do |
+| M6 Report | Comparison; findings and limits; repeat one result from a clean copy (AC16, AC17) | To do |
 
 #### M3 tasks
 
 | ID | Task | Owner | Status | Notes |
 | --- | --- | --- | --- | --- |
 | T3.1 | Write the reliability and fighting rules, the constants and `desyncs` in the SPEC and `protocol/` | Orchestrator | Done | SPEC sections "Reliability" and "Fighting flow"; `fighting_players`, `tick_hz`, event kinds, `AddDesync` |
-| T3.2 | UDP reliability, matchmaking, input relay and checksums in the Go server | Go agent | In progress | Unit tests with a 5% loss fake (AC4) |
-| T3.3 | Fighting bots in the load generator (inputs 60 Hz, checksums, client-to-client delay, `proc_p99_us` limit, `desyncs` in the report and the merge) | Loadgen agent | In progress | Tested with fakes; real check needs T3.2 |
-| T3.4 | E2E tests: reliability under loss, match flow, checksums, results | Test writer | To do | Needs T3.2 |
+| T3.2 | UDP reliability, matchmaking, input relay and checksums in the Go server | Go agent | Done | Unit tests with a 5% loss fake (AC4) pass; manual check through a lossy proxy passes. Explicit ack event (5 bytes) for a late resend: `ack_bits` covers 32 packets only. Real Docker check waits for the baselines. |
+| T3.3 | Fighting bots in the load generator (inputs 60 Hz, checksums, client-to-client delay, `proc_p99_us` limit, `desyncs` in the report and the merge) | Loadgen agent | Done, real check open | Tested with fakes (5% loss, pairing, migration v3, explicit ack, session from the first server packet). Bots report client-to-client delay in `rtt_us`. Real check needs T3.2. |
+| T3.4 | E2E tests: reliability under loss, match flow, checksums, results | Test writer | In progress | Written from the SPEC only, so the same suite runs on all seven servers. |
 | T3.5 | The other six servers get reliability and fighting | Language agents | To do | After the Go server passes T3.4 |
 | T3.6 | Godot client: fighting scene with rollback, native and web | Godot agent | To do | AC5, AC14 |
 | T3.7 | Fighting runs on 1 vCPU and 4 vCPU (AC9) | Orchestrator | To do | One run at a time |
@@ -586,7 +585,7 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 | AC6 | Done | 1 of 7 | `make bench` makes raw data and a report |
 | AC7 | Partly done | 1 of 7 | The report shows p50, p95, p99, max, throughput, errors, CPU, memory and GC pauses |
 | AC8 to AC11 | To do | 0 of 7 | Real capacity needs a Linux test machine (see open questions) |
-| AC12, AC13 | To do | 0 of 7 | M6 |
+| AC12, AC13 | Removed (no stability test) | n/a | n/a |
 | AC14 | To do | 0 of 7 | M3 |
 | AC15 | To do | 0 of 7 | M2 (the report shows peak memory now; idle and per-client memory are missing) |
 | AC16, AC17 | To do | 0 of 7 | M6 |
@@ -647,7 +646,7 @@ A reviewer subagent read all the M1 code. A finding is closed only after a check
 | Database | The report database has no migration and no `down` step. `updated_at` is never changed. | Open: the file can be rebuilt from the JSON lines |
 | Docker | The Go image uses the floating tag `golang:1.27` and runs as root. | Open: pin the version before M6 |
 | Docker | The scenario files use published ports and `--cpus 1`. The PRD says to use the host network and `--cpuset-cpus`. | Open: use both on the Linux test machine (Docker Desktop on a Mac has no host network) |
-| Dashboard | The data file has no run kind. The dashboard treats a run with only steps of 3,600 s or more as a stability run. | Open: add `kind` (`capacity` or `stability`) to the run in `bench export` |
+| Dashboard | The dashboard had a stability-run view (1 hour, AC13). The test is removed. | Closed (T2.12) |
 | Dashboard | The rerun flag cannot tell the runs of one set from older runs of the same combination. | Open: add `run_group` to the run |
 | Dashboard | The data contract does not say that `loss_rate` and `error_rate` are fractions (0.01 is 1 %). | Open: write it in `protocol/SPEC.md` |
 | Dashboard | Idle memory and memory for each client (AC15) are not shown. | Open: M3 |

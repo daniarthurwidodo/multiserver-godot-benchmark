@@ -1,6 +1,6 @@
 import type { Step } from "../data/types";
 import { formatStepResult, repliesPerSecond } from "../logic/steps";
-import { formatFractionAsPercent, formatInteger, formatMib, formatMs, formatPercent } from "../logic/units";
+import { formatFractionAsPercent, formatInteger, formatKibOrNa, formatMibOrNa, formatMs, formatPercent } from "../logic/units";
 
 const RESULT_HEADER = "Result";
 const HEADERS = [
@@ -15,7 +15,8 @@ const HEADERS = [
   "Disconnects",
   "Loadgen CPU (%)",
   "Server CPU (%)",
-  "Memory (MiB)",
+  "RAM peak (MiB)",
+  "RAM / client (KiB)",
   "GC max (µs)",
   RESULT_HEADER,
 ];
@@ -34,7 +35,8 @@ function StepRow({ step }: { step: Step }) {
       <td className="num">{formatInteger(step.disconnects)}</td>
       <td className="num">{formatPercent(step.loadgen_cpu_percent)}</td>
       <td className="num">{formatPercent(step.server_cpu_percent)}</td>
-      <td className="num">{formatMib(step.server_mem_peak_bytes)}</td>
+      <td className="num">{formatMibOrNa(step.server_mem_peak_bytes)}</td>
+      <td className="num">{formatKibOrNa(step.server_mem_per_client_bytes)}</td>
       <td className="num">{formatInteger(step.server_gc_pause_max_us)}</td>
       <td>
         <span aria-hidden="true">{step.passed ? "✔ " : "✖ "}</span>

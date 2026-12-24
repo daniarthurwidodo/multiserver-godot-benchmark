@@ -171,3 +171,54 @@ func TestValidateKeepsEchoRulesForUDPAndEmptyPayload(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func validFightingConfig() Config {
+	config := validConfig()
+	config.Scenario = "fighting"
+	config.Load.StartClients, config.Load.StepClients, config.Load.MaxClients = 20, 20, 100
+	config.Load.MsgPerSec = protocol.TickHz
+	return config
+}
+
+func TestValidateAcceptsFightingOverBothTransports(t *testing.T) {
+	for _, transport := range []string{TransportUDP, TransportWS} {
+		config := validFightingConfig()
+		config.Transport = transport
+		config.Limits.ProcP99Us = 5000
+
+		if err := config.Validate(); err != nil {
+			t.Fatalf("%s: %v", transport, err)
+		}
+	}
+}
+
+func TestValidateRejectsInvalidFightingConfig(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*Config)
+	}{
+		{"odd start clients", func(c *Config) { c.Load.StartClients = 21 }},
+		{"odd step clients", func(c *Config) { c.Load.StepClients = 3 }},
+		{"odd max clients", func(c *Config) { c.Load.MaxClients = 101 }},
+		{"wrong message rate", func(c *Config) { c.Load.MsgPerSec = 20 }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := validFightingConfig()
+			tc.mutate(&config)
+
+			if err := config.Validate(); err == nil {
+				t.Fatal("want an error")
+			}
+		})
+	}
+}
+
+func TestValidateAllowsProcLimitOnlyForFighting(t *testing.T) {
+	echo := validConfig()
+	echo.Limits.ProcP99Us = 1000
+
+	if err := echo.Validate(); err == nil {
+		t.Fatal("proc_p99_us must be rejected outside the fighting scenario")
+	}
+}

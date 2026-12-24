@@ -44,6 +44,7 @@ function buildProgress(elapsedSeconds, state) {
     step_elapsed_seconds: elapsedSeconds % STEP_SECONDS, step_seconds: STEP_SECONDS,
     elapsed_seconds: elapsedSeconds,
     last_p99_us: 2000 + step * 900, errors: 0,
+    server_mem_bytes: (40 + step * 3) * 1024 * 1024,
     capacity_clients: state === "finished" ? FINAL_CAPACITY : 0,
     message: "",
     queue: { index: 1, total: 1 },

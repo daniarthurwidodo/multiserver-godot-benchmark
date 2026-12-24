@@ -1,3 +1,4 @@
+import { CapacityMemoryCharts } from "../components/CapacityMemoryCharts";
 import { ExclusionNotice } from "../components/ExclusionNotice";
 import { FilterBar } from "../components/FilterBar";
 import { LanguageLineChart } from "../components/LanguageLineChart";
@@ -32,7 +33,8 @@ export function CompareView({ runs, filters, filterState }: CompareViewProps) {
       {model.comparedRunCount === 0 ? (
         <EmptyNotice text={NO_MATCH_TEXT} />
       ) : (
-        model.charts.map(({ metric, rows }) => {
+        <>
+          {model.charts.map(({ metric, rows }) => {
           const isLatency = metric.key === LOG_SCALE_METRIC;
           return (
             <LanguageLineChart
@@ -46,7 +48,9 @@ export function CompareView({ runs, filters, filterState }: CompareViewProps) {
               controls={isLatency ? <LogScaleToggle {...logScale} /> : undefined}
             />
           );
-        })
+          })}
+          <CapacityMemoryCharts memory={model.memory} />
+        </>
       )}
     </section>
   );

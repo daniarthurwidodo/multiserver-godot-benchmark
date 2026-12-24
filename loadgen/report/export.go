@@ -89,9 +89,20 @@ type ExportStep struct {
 	ServerCPUPercent        float64 `json:"server_cpu_percent"`
 	ServerMemPeakBytes      int64   `json:"server_mem_peak_bytes"`
 	ServerMemPerClientBytes int64   `json:"server_mem_per_client_bytes"`
-	ServerGCPauseMaxUs      int64   `json:"server_gc_pause_max_us"`
-	Passed                  bool    `json:"passed"`
-	FailReasons             string  `json:"fail_reasons"`
+	// MemSource is "cgroup" (a container number), "process" (not a container number) or "" (unknown).
+	MemSource string `json:"mem_source"`
+	// Server traffic for each client each second, header included. 0 = unknown.
+	ServerBytesOutPerClientPerSec float64 `json:"server_bytes_out_per_client_per_sec"`
+	ServerBytesInPerClientPerSec  float64 `json:"server_bytes_in_per_client_per_sec"`
+	ServerGCPauseMaxUs            int64   `json:"server_gc_pause_max_us"`
+	Passed                        bool    `json:"passed"`
+	FailReasons                   string  `json:"fail_reasons"`
+	// The fighting fields are 0 for other scenarios. c2c is the client-to-client delay, proc the server relay time.
+	Desyncs   int64 `json:"desyncs"`
+	C2CP50Us  int64 `json:"c2c_p50_us"`
+	C2CP99Us  int64 `json:"c2c_p99_us"`
+	ProcP50Us int64 `json:"proc_p50_us"`
+	ProcP99Us int64 `json:"proc_p99_us"`
 }
 
 type ExportLine struct {
@@ -119,7 +130,7 @@ func ExportDatabase(dbPath string) (ExportFile, error) {
 		return ExportFile{}, err
 	}
 	rows, err := database.Query(`SELECT id, run_name, started_at, lang, scenario, transport, commit_hash,
-		is_dirty, is_valid, has_limit, capacity_clients, server_mem_idle_bytes, config_json, env_json FROM runs ORDER BY started_at, id`)
+		is_dirty, is_valid, has_limit, capacity_clients, COALESCE(server_mem_idle_bytes, 0), config_json, env_json FROM runs ORDER BY started_at, id`)
 	if err != nil {
 		return ExportFile{}, err
 	}
@@ -229,7 +240,9 @@ func countCPUSet(cpuset string) int {
 func exportSteps(database *sql.DB, runID int64) ([]ExportStep, error) {
 	rows, err := database.Query(`SELECT step, clients, seconds, rtt_p50_us, rtt_p95_us, rtt_p99_us, rtt_max_us,
 		packets_out, packets_in, loss_rate, errors, disconnects, loadgen_cpu_percent, server_cpu_percent,
-		server_mem_peak_bytes, server_mem_per_client_bytes, server_gc_pause_max_us, is_passed, fail_reasons
+		COALESCE(server_mem_peak_bytes, 0), COALESCE(server_mem_per_client_bytes, 0), server_gc_pause_max_us, is_passed, fail_reasons,
+		desyncs, c2c_p50_us, c2c_p99_us, proc_p50_us, proc_p99_us, COALESCE(server_mem_source, ''),
+		COALESCE(server_bytes_out_per_client_per_sec, 0), COALESCE(server_bytes_in_per_client_per_sec, 0)
 		FROM steps WHERE run_id = ? ORDER BY step`, runID)
 	if err != nil {
 		return nil, err
@@ -241,7 +254,8 @@ func exportSteps(database *sql.DB, runID int64) ([]ExportStep, error) {
 		err := rows.Scan(&step.Step, &step.Clients, &step.Seconds, &step.RTTP50Us, &step.RTTP95Us, &step.RTTP99Us,
 			&step.RTTMaxUs, &step.PacketsOut, &step.PacketsIn, &step.LossRate, &step.Errors, &step.Disconnects,
 			&step.LoadgenCPUPercent, &step.ServerCPUPercent, &step.ServerMemPeakBytes, &step.ServerMemPerClientBytes, &step.ServerGCPauseMaxUs,
-			&step.Passed, &step.FailReasons)
+			&step.Passed, &step.FailReasons, &step.Desyncs, &step.C2CP50Us, &step.C2CP99Us, &step.ProcP50Us, &step.ProcP99Us, &step.MemSource,
+			&step.ServerBytesOutPerClientPerSec, &step.ServerBytesInPerClientPerSec)
 		if err != nil {
 			return nil, err
 		}

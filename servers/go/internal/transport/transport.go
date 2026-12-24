@@ -14,6 +14,8 @@ func Now() int64 { return int64(time.Since(epoch)) }
 // Conn is one remote peer. A UDP peer is an address. A WebSocket peer is a connection.
 type Conn interface {
 	Remote() netip.AddrPort
+	// IsLossy is true when the peer can lose or repeat packets (UDP). TCP-based peers return false.
+	IsLossy() bool
 	Send(data []byte) error
 	Close() error
 }

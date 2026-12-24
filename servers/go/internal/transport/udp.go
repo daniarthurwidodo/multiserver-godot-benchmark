@@ -26,6 +26,7 @@ type udpPeer struct {
 }
 
 func (peer *udpPeer) Remote() netip.AddrPort { return peer.remote }
+func (peer *udpPeer) IsLossy() bool          { return true }
 func (peer *udpPeer) Close() error           { return nil }
 
 func (peer *udpPeer) Send(data []byte) error {

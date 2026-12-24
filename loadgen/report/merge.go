@@ -58,6 +58,7 @@ func addProcessLine(total *metrics.Line, other metrics.Line) {
 	total.BytesIn += other.BytesIn
 	total.BytesOut += other.BytesOut
 	total.FanoutIn += other.FanoutIn
+	total.Desyncs += other.Desyncs
 	total.Errors += other.Errors
 	total.Disconnects += other.Disconnects
 	total.HeapBytes += other.HeapBytes

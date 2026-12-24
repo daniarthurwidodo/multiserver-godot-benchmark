@@ -6,11 +6,6 @@ export function median(values: number[]): number | null {
   return (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
-export function mean(values: number[]): number | null {
-  if (values.length === 0) return null;
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
-}
-
 // Spread between the largest and the smallest value, relative to the smallest.
 export function relativeSpread(values: number[]): number {
   if (values.length < 2) return 0;

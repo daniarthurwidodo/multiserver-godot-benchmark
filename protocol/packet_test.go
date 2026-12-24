@@ -128,6 +128,7 @@ func TestConstantsMatchJSON(t *testing.T) {
 		RetransmitMs           int              `json:"retransmit_ms"`
 		RetransmitAttempts     int              `json:"retransmit_attempts"`
 		AckDelayMs             int              `json:"ack_delay_ms"`
+		Xorshift32Seed         uint32           `json:"xorshift32_seed"`
 		EventKinds             map[string]uint8 `json:"event_kinds"`
 	}
 	if err := json.Unmarshal(raw, &constants); err != nil {
@@ -141,7 +142,7 @@ func TestConstantsMatchJSON(t *testing.T) {
 	if constants.FightingPlayers != FightingPlayers || constants.TickHz != TickHz ||
 		constants.InputRedundancyMax != InputRedundancyMax || constants.ChecksumIntervalFrames != ChecksumIntervalFrames ||
 		constants.RetransmitMs != RetransmitMs || constants.RetransmitAttempts != RetransmitAttempts ||
-		constants.AckDelayMs != AckDelayMs {
+		constants.AckDelayMs != AckDelayMs || constants.Xorshift32Seed != Xorshift32Seed {
 		t.Fatalf("fighting constants differ from constants.json")
 	}
 	eventKinds := map[string]EventKind{"match_start": EventMatchStart, "checksum": EventChecksum, "desync": EventDesync, "ack": EventAck}

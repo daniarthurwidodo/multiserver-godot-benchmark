@@ -1,5 +1,5 @@
-import type { Run, Scenario, Transport } from "../data/types";
-import { REFERENCE_OS, STABILITY_RUN_MIN_SECONDS, type ExclusionReason } from "./constants";
+import type { Run, Scenario, Step, Transport } from "../data/types";
+import { REFERENCE_OS, type ExclusionReason } from "./constants";
 import { groupBy } from "./stats";
 
 export interface Filters {
@@ -10,10 +10,6 @@ export interface Filters {
 }
 
 export const isDevelopmentRun = (run: Run): boolean => run.host.os !== REFERENCE_OS;
-
-// A stability run has one long step. It checks AC12 and AC13, not capacity.
-export const isStabilityRun = (run: Run): boolean =>
-  run.steps.length > 0 && run.steps.every((step) => step.seconds >= STABILITY_RUN_MIN_SECONDS);
 
 const EXCLUSION_RULES: { reason: ExclusionReason; applies: (run: Run) => boolean }[] = [
   { reason: "invalid", applies: (run) => !run.valid },
@@ -27,12 +23,14 @@ export function getExclusionReasons(run: Run): ExclusionReason[] {
 
 export const isComparable = (run: Run): boolean => getExclusionReasons(run).length === 0;
 
+export const findCapacityStep = (run: Run): Step | null =>
+  run.steps.find((step) => step.passed && step.clients === run.capacity_clients) ?? null;
+
 export const hasDevelopmentRun = (runs: Run[]): boolean => runs.some(isDevelopmentRun);
 
 export function filterCapacityRuns(runs: Run[], filters: Filters): Run[] {
   return runs.filter(
     (run) =>
-      !isStabilityRun(run) &&
       run.scenario === filters.scenario &&
       run.transport === filters.transport &&
       run.vcpu === filters.vcpu,

@@ -31,6 +31,20 @@ var migrations = [][]string{
 		)`,
 		"CREATE INDEX IF NOT EXISTS idx_builds_lang ON builds (lang)",
 	},
+	{ // version 3: fighting metrics. 0 means "not measured" (other scenarios and older rows).
+		"ALTER TABLE steps ADD COLUMN desyncs INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE steps ADD COLUMN c2c_p50_us INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE steps ADD COLUMN c2c_p99_us INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE steps ADD COLUMN proc_p50_us INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE steps ADD COLUMN proc_p99_us INTEGER NOT NULL DEFAULT 0",
+	},
+	{ // version 4: where the server memory number comes from (cgroup or process). "" means unknown.
+		"ALTER TABLE steps ADD COLUMN server_mem_source TEXT NOT NULL DEFAULT ''",
+	},
+	{ // version 5: server traffic for each client, to estimate the bandwidth cost. 0 means unknown.
+		"ALTER TABLE steps ADD COLUMN server_bytes_out_per_client_per_sec REAL NOT NULL DEFAULT 0",
+		"ALTER TABLE steps ADD COLUMN server_bytes_in_per_client_per_sec REAL NOT NULL DEFAULT 0",
+	},
 }
 
 // migrate runs every step above the version of the database, in one transaction.

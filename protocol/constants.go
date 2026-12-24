@@ -25,6 +25,8 @@ const (
 	RetransmitAttempts = 20
 	// AckDelayMs is the time after which a receiver sends an ack event on its own.
 	AckDelayMs = 20
+	// Xorshift32Seed is the seed of the shared random number generator.
+	Xorshift32Seed = 2463534242
 )
 
 // EventKind is the first payload byte of an event packet.

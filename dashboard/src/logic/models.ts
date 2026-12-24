@@ -1,11 +1,11 @@
-import type { Run } from "../data/types";
+import type { PricesFile, Run } from "../data/types";
+import { buildBenchmarkCostRows, buildLanguageCostRows, buildRunCostText, type BenchmarkCostRow, type LanguageCostRow } from "./cost";
 import type { ExclusionReason } from "./constants";
 import {
   countExclusions,
   filterCapacityRuns,
   hasDevelopmentRun,
   isDevelopmentRun,
-  isStabilityRun,
   selectComparedRuns,
   type Filters,
 } from "./runs";
@@ -17,12 +17,11 @@ import {
   type CompareMetric,
   type CompareRow,
 } from "./series";
+import { getRunMemory, summarizeLanguageMemory, type LanguageMemory, type RunMemory } from "./memory";
 import { summarizeLanguages, type LanguageSummary } from "./summary";
 import {
   TIMELINE_METRICS,
   buildTimelineSeries,
-  checkMemoryStability,
-  type MemoryStability,
   type TimelineMetric,
   type TimelineSeries,
 } from "./timeline";
@@ -30,8 +29,8 @@ import {
 export interface OverviewModel {
   matchingRuns: Run[];
   summaries: LanguageSummary[];
+  memory: LanguageMemory[];
   exclusions: Record<ExclusionReason, number>;
-  stabilityRuns: Run[];
   showDevBanner: boolean;
 }
 
@@ -40,8 +39,8 @@ export function buildOverviewModel(runs: Run[], filters: Filters): OverviewModel
   return {
     matchingRuns,
     summaries: summarizeLanguages(matchingRuns, filters.includeExcluded),
+    memory: summarizeLanguageMemory(matchingRuns, filters.includeExcluded),
     exclusions: countExclusions(matchingRuns),
-    stabilityRuns: runs.filter(isStabilityRun),
     showDevBanner: hasDevelopmentRun(matchingRuns),
   };
 }
@@ -54,6 +53,7 @@ export interface CompareChart {
 export interface CompareModel {
   languages: string[];
   charts: CompareChart[];
+  memory: LanguageMemory[];
   rttLimitMs: number | null;
   exclusions: Record<ExclusionReason, number>;
   comparedRunCount: number;
@@ -66,6 +66,7 @@ export function buildCompareModel(runs: Run[], filters: Filters): CompareModel {
   return {
     languages: getLanguages(comparedRuns),
     charts: COMPARE_METRICS.map((metric) => ({ metric, rows: buildCompareRows(comparedRuns, metric) })),
+    memory: summarizeLanguageMemory(matchingRuns, filters.includeExcluded),
     rttLimitMs: getRttLimitMs(comparedRuns),
     exclusions: countExclusions(matchingRuns),
     comparedRunCount: comparedRuns.length,
@@ -81,8 +82,7 @@ export interface TimelineChartModel {
 export interface RunModel {
   timelineCharts: TimelineChartModel[];
   hasTimeline: boolean;
-  memoryStability: MemoryStability | null;
-  isStability: boolean;
+  memory: RunMemory;
   showDevBanner: boolean;
 }
 
@@ -90,8 +90,19 @@ export function buildRunModel(run: Run): RunModel {
   return {
     timelineCharts: TIMELINE_METRICS.map((metric) => ({ metric, series: buildTimelineSeries(run, metric) })),
     hasTimeline: run.timeline.length > 0,
-    memoryStability: checkMemoryStability(run),
-    isStability: isStabilityRun(run),
+    memory: getRunMemory(run),
     showDevBanner: isDevelopmentRun(run),
   };
 }
+
+export interface CostModel {
+  rows: LanguageCostRow[];
+  benchmarkRows: BenchmarkCostRow[];
+}
+
+export function buildCostModel(runs: Run[], prices: PricesFile): CostModel {
+  return { rows: buildLanguageCostRows(runs, prices.providers), benchmarkRows: buildBenchmarkCostRows(prices) };
+}
+
+export const buildRunCostLine = (run: Run, prices: PricesFile | null): string | null =>
+  prices === null ? null : buildRunCostText(run, prices);

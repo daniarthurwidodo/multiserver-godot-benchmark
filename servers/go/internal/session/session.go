@@ -37,6 +37,7 @@ type session struct {
 	conn     transport.Conn
 	outSeq   atomic.Uint32
 	lastSeen atomic.Int64
+	reliable *reliability // nil when the scenario or the transport needs no reliability layer
 }
 
 type Manager struct {
@@ -45,6 +46,9 @@ type Manager struct {
 	listener    Listener
 	rejected    applog.Limiter
 	maxSessions int
+	useReliable bool
+	clock       func() int64
+	polled      []*session
 	mutex       sync.RWMutex
 	byID        map[uint32]*session
 	byRemote    map[netip.AddrPort]*session
@@ -56,6 +60,8 @@ func NewManager(scenario protocol.Scenario, collector *metrics.Collector) *Manag
 		scenario:    scenario,
 		collector:   collector,
 		maxSessions: MaxSessions,
+		useReliable: reliableScenarios[scenario],
+		clock:       transport.Now,
 		byID:        make(map[uint32]*session),
 		byRemote:    make(map[netip.AddrPort]*session),
 	}
@@ -64,12 +70,16 @@ func NewManager(scenario protocol.Scenario, collector *metrics.Collector) *Manag
 func (manager *Manager) SetListener(listener Listener) { manager.listener = listener }
 
 func (manager *Manager) OnPacket(from transport.Conn, data []byte, recvAt int64) {
-	manager.collector.AddPacketIn(len(data))
 	packet, err := protocol.Decode(data)
 	if err != nil {
+		manager.collector.AddPacketIn(len(data))
 		manager.reject("invalid packet: "+err.Error(), from, "bytes", len(data))
 		return
 	}
+	if manager.isDuplicate(from, packet) {
+		return
+	}
+	manager.collector.AddPacketIn(len(data))
 	if packet.Type == protocol.TypeJoin {
 		manager.handleJoin(from, packet, recvAt)
 		return
@@ -123,6 +133,9 @@ func (manager *Manager) findOrCreate(from transport.Conn) (*session, bool, error
 		return nil, false, errSessionLimit
 	}
 	created := &session{id: manager.allocateID(), conn: from}
+	if manager.useReliable && from.IsLossy() {
+		created.reliable = newReliability(manager.clock)
+	}
 	created.lastSeen.Store(transport.Now())
 	manager.byID[created.id] = created
 	manager.byRemote[from.Remote()] = created
@@ -155,6 +168,9 @@ func (manager *Manager) handleSessionPacket(from transport.Conn, packet protocol
 		return
 	}
 	found.lastSeen.Store(transport.Now())
+	if manager.handleAckEvent(found, packet) {
+		return
+	}
 	manager.listener.OnPacket(found.id, packet, recvAt)
 }
 
@@ -176,12 +192,21 @@ func (manager *Manager) Reject(player uint32, reason string) {
 func (manager *Manager) send(target *session, packet protocol.Packet, recvAt int64) {
 	packet.Version = protocol.Version
 	packet.Session = target.id
-	packet.Seq = target.outSeq.Add(1)
+	if target.reliable != nil {
+		packet = target.reliable.stamp(packet)
+	} else {
+		packet.Seq = target.outSeq.Add(1)
+	}
 	if recvAt != 0 {
 		procUs := (transport.Now() - recvAt) / nanosPerMicro
 		packet.ServerProcUS = uint32(max(procUs, 0))
 		manager.collector.RecordProc(procUs)
 	}
+	manager.write(target, packet)
+}
+
+// write encodes the packet, sends it and counts it. A resend uses it too.
+func (manager *Manager) write(target *session, packet protocol.Packet) {
 	wire, err := packet.Encode()
 	if err == nil {
 		err = target.conn.Send(wire)

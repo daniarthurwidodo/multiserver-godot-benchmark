@@ -1,0 +1,51 @@
+{
+  "updated_at": "2026-12-24",
+  "currency": "USD",
+  "hours_per_month": 730,
+  "providers": [
+    {
+      "id": "aws",
+      "name": "AWS",
+      "instance": "c7i.xlarge",
+      "vcpu": 4,
+      "ram_gib": 8,
+      "hourly_usd": 0.1785,
+      "monthly_usd": 130.31,
+      "status": "third-party",
+      "source_url": "https://www.economize.cloud/resources/aws/pricing/ec2/c7i.xlarge/",
+      "note": "us-east-1, on demand, shared hardware (a vCPU is one hyper-thread)"
+    },
+    {
+      "id": "digitalocean",
+      "name": "DigitalOcean",
+      "instance": "CPU-Optimized c-4",
+      "vcpu": 4,
+      "ram_gib": 8,
+      "hourly_usd": 0.125,
+      "monthly_usd": 84,
+      "status": "estimate",
+      "source_url": "https://www.digitalocean.com/pricing/droplets",
+      "note": "Monthly price from third-party lists. Hourly is calculated (84 / 672 h), not published."
+    },
+    {
+      "id": "tencent",
+      "name": "Tencent Cloud",
+      "instance": "C6.LARGE8",
+      "vcpu": 4,
+      "ram_gib": 8,
+      "hourly_usd": null,
+      "monthly_usd": null,
+      "status": "unknown",
+      "source_url": "https://intl.cloud.tencent.com/document/product/213/2180",
+      "note": "No price found. Use the Tencent price calculator. Reference only: Standard 4 vCPU 16 GiB in Singapore is 0.254 USD per hour (not the same instance)."
+    }
+  ],
+  "benchmark_plan": {
+    "machines": 2,
+    "hours_low": 126,
+    "hours_mid": 250,
+    "hours_high": 300,
+    "setup_hours": 40,
+    "note": "2 machines: server host and load generator. Hours from the PRD (378 runs). Storage and network are not included."
+  }
+}

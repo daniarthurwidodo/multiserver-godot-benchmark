@@ -37,6 +37,12 @@ export function RunProgressPanel({ progress, status, nowMs }: RunProgressPanelPr
         <dd>{model.lastP99Text}</dd>
         <dt>Errors</dt>
         <dd>{model.errorsText}</dd>
+        {model.memoryText !== null && (
+          <>
+            <dt>RAM</dt>
+            <dd>{model.memoryText}</dd>
+          </>
+        )}
         {model.queueText !== null && (
           <>
             <dt>Queue</dt>

@@ -17,6 +17,7 @@ const (
 	quantileP95            = 0.95
 	quantileP99            = 0.99
 	warmupToleranceMs      = 100
+	fightingScenario       = "fighting"
 )
 
 type StepSummary struct {
@@ -30,6 +31,13 @@ type StepSummary struct {
 	RTTCount   uint64
 	PacketsOut uint64
 	PacketsIn  uint64
+	// IsFighting is true for the fighting scenario. Its rtt_us is the client-to-client delay (c2c).
+	IsFighting bool
+	// Desyncs counts the checksum or result mismatches that the bots found.
+	Desyncs uint64
+	// RelayProcP50Us and RelayProcP99Us are the server relay time (server_proc_us of relayed inputs, fighting).
+	RelayProcP50Us uint32
+	RelayProcP99Us uint32
 	// FanoutIn counts room messages from other players. They are not in PacketsIn.
 	FanoutIn     uint64
 	FanoutPerSec float64
@@ -46,14 +54,21 @@ type StepSummary struct {
 	Server         ServerSummary
 	// MemPerClientBytes is (server peak memory - idle memory) / clients. See perClientMemory.
 	MemPerClientBytes uint64
-	HasMemPerClient   bool
-	Passed            bool
-	Invalid           bool
-	Reasons           []string
+	// ServerBytesOutPerClientPerSec and ServerBytesInPerClientPerSec are the bytes (header included) that the
+	// server sends and receives each second for each client, from the server lines of the measured step. 0 = unknown.
+	ServerBytesOutPerClientPerSec float64
+	ServerBytesInPerClientPerSec  float64
+	HasMemPerClient               bool
+	Passed                        bool
+	Invalid                       bool
+	Reasons                       []string
 }
 
 type ServerSummary struct {
 	CPUPercent   float64
+	BytesOut     uint64
+	BytesIn      uint64
+	Desyncs      uint64
 	MemPeakBytes uint64
 	MemSource    string
 	GCPauseMaxUs uint64
@@ -64,6 +79,7 @@ type ServerSummary struct {
 }
 
 type StepInput struct {
+	Scenario string
 	Load     []metrics.Line
 	Server   []metrics.Line
 	Limits   scenario.Limits
@@ -78,25 +94,24 @@ func SummarizeStep(input StepInput) StepSummary {
 		summary.Reasons = []string{"no data after warm-up"}
 		return summary
 	}
-	var rtt metrics.Summary
+	var rtt, relayProc metrics.Summary
 	var cpuUsec uint64
 	for _, line := range input.Load {
-		summary.Seconds += float64(line.IntervalMs) / msPerSecond
-		summary.PacketsOut += line.PacketsOut
-		summary.PacketsIn += line.PacketsIn
-		summary.FanoutIn += line.FanoutIn
-		summary.Errors += line.Errors
-		summary.Disconnect += line.Disconnects
 		cpuUsec += line.CPUUsec
-		summary.Clients = max(summary.Clients, line.Clients)
+		summary.addLoadLine(line)
 		if line.RTTUs != nil {
 			rtt.Merge(*line.RTTUs)
 		}
+		if line.ProcUs != nil {
+			relayProc.Merge(*line.ProcUs)
+		}
 	}
 	summary.Step = input.Load[0].Step
+	summary.IsFighting = input.Scenario == fightingScenario
 	summary.RTTCount = rtt.Total()
 	summary.RTTP50Us, summary.RTTP95Us = rtt.Quantile(quantileP50), rtt.Quantile(quantileP95)
 	summary.RTTP99Us, summary.RTTMaxUs = rtt.Quantile(quantileP99), rtt.Max
+	summary.RelayProcP50Us, summary.RelayProcP99Us = relayProc.Quantile(quantileP50), relayProc.Quantile(quantileP99)
 	summary.Throughput = float64(summary.PacketsIn) / summary.Seconds
 	summary.FanoutPerSec = float64(summary.FanoutIn) / summary.Seconds
 	summary.LoadgenCPU = float64(cpuUsec) / (summary.Seconds * usecPerSecond * float64(input.CPUCount)) * percent
@@ -106,13 +121,38 @@ func SummarizeStep(input StepInput) StepSummary {
 	return summary
 }
 
+// addLoadLine adds the counters of one load generator line.
+func (summary *StepSummary) addLoadLine(line metrics.Line) {
+	summary.Seconds += float64(line.IntervalMs) / msPerSecond
+	summary.PacketsOut += line.PacketsOut
+	summary.PacketsIn += line.PacketsIn
+	summary.FanoutIn += line.FanoutIn
+	summary.Desyncs += line.Desyncs
+	summary.Errors += line.Errors
+	summary.Disconnect += line.Disconnects
+	summary.Clients = max(summary.Clients, line.Clients)
+}
+
+// C2CP50Us and C2CP99Us are the client-to-client delay of the fighting scenario (0 for other scenarios).
+func (summary StepSummary) C2CP50Us() uint32 { return summary.fightingOnly(summary.RTTP50Us) }
+func (summary StepSummary) C2CP99Us() uint32 { return summary.fightingOnly(summary.RTTP99Us) }
+
+func (summary StepSummary) fightingOnly(value uint32) uint32 {
+	if summary.IsFighting {
+		return value
+	}
+	return 0
+}
+
+// fillRates sets the loss and error rates. A fighting bot gets no reply to its inputs (they are
+// unreliable and repeated, and reliable packets are resent), so it has no loss rate: lost is 0.
 func (summary *StepSummary) fillRates() {
 	summary.DisconnectRate = float64(summary.Disconnect) / float64(max(summary.Clients, 1))
 	if summary.PacketsOut == 0 {
 		return
 	}
 	lost := uint64(0)
-	if summary.PacketsOut > summary.PacketsIn {
+	if summary.PacketsOut > summary.PacketsIn && !summary.IsFighting {
 		lost = summary.PacketsOut - summary.PacketsIn
 	}
 	sent := float64(summary.PacketsOut)
@@ -135,6 +175,9 @@ func (summary *StepSummary) attachServer(input StepInput) {
 		cpuUsec += line.CPUUsec
 		serverMs += line.IntervalMs
 		server.PacketsIn += line.PacketsIn
+		server.Desyncs += line.Desyncs
+		server.BytesOut += line.BytesOut
+		server.BytesIn += line.BytesIn
 		server.Errors += line.Errors
 		server.GCPauseMaxUs = max(server.GCPauseMaxUs, line.GCPauseMaxUs)
 		server.MemPeakBytes = max(server.MemPeakBytes, line.MemBytes)
@@ -147,6 +190,7 @@ func (summary *StepSummary) attachServer(input StepInput) {
 		return
 	}
 	summary.Server.ProcP99Us = proc.Quantile(quantileP99)
+	summary.setBytesPerClientPerSec(serverMs)
 	if serverMs > 0 {
 		summary.Server.CPUPercent = float64(cpuUsec) / (float64(serverMs) / msPerSecond * usecPerSecond) * percent
 	}
@@ -155,9 +199,19 @@ func (summary *StepSummary) attachServer(input StepInput) {
 	}
 }
 
+// setBytesPerClientPerSec divides the server bytes by the seconds and the clients. It stays 0 without both.
+func (summary *StepSummary) setBytesPerClientPerSec(serverMs int64) {
+	if serverMs <= 0 || summary.Clients < 1 {
+		return
+	}
+	clientSeconds := float64(serverMs) / msPerSecond * float64(summary.Clients)
+	summary.ServerBytesOutPerClientPerSec = float64(summary.Server.BytesOut) / clientSeconds
+	summary.ServerBytesInPerClientPerSec = float64(summary.Server.BytesIn) / clientSeconds
+}
+
 func (summary *StepSummary) judge(limits scenario.Limits) {
 	if summary.RTTCount == 0 {
-		summary.Reasons = append(summary.Reasons, "no replies received")
+		summary.Reasons = append(summary.Reasons, noReplyReason(summary.IsFighting))
 	}
 	if summary.RTTP99Us > limits.RTTP99Us {
 		summary.Reasons = append(summary.Reasons, fmt.Sprintf("p99 RTT %d us above %d us", summary.RTTP99Us, limits.RTTP99Us))
@@ -171,11 +225,32 @@ func (summary *StepSummary) judge(limits scenario.Limits) {
 	if summary.HasServer && summary.Server.ErrorRate > limits.ErrorRate {
 		summary.Reasons = append(summary.Reasons, fmt.Sprintf("server errors %.4f above %.4f", summary.Server.ErrorRate, limits.ErrorRate))
 	}
+	summary.judgeFighting(limits)
 	if summary.LoadgenCPU > loadgenCPULimitPercent {
 		summary.Invalid = true
 		summary.Reasons = append(summary.Reasons, fmt.Sprintf("load generator CPU %.0f%% above %.0f%%", summary.LoadgenCPU, loadgenCPULimitPercent))
 	}
 	summary.Passed = len(summary.Reasons) == 0
+}
+
+// judgeFighting adds the reasons that only the fighting scenario has: desyncs and the relay time.
+func (summary *StepSummary) judgeFighting(limits scenario.Limits) {
+	if summary.Desyncs > 0 {
+		summary.Reasons = append(summary.Reasons, fmt.Sprintf("desync: bots found %d", summary.Desyncs))
+	}
+	if summary.Server.Desyncs > 0 {
+		summary.Reasons = append(summary.Reasons, fmt.Sprintf("desync: server counted %d", summary.Server.Desyncs))
+	}
+	if limits.ProcP99Us > 0 && summary.RelayProcP99Us > limits.ProcP99Us {
+		summary.Reasons = append(summary.Reasons, fmt.Sprintf("relay p99 %d us above %d us", summary.RelayProcP99Us, limits.ProcP99Us))
+	}
+}
+
+func noReplyReason(isFighting bool) string {
+	if isFighting {
+		return "no relayed inputs received"
+	}
+	return "no replies received"
 }
 
 // RunData holds the metrics lines of a whole run. Server may be empty.
@@ -190,7 +265,8 @@ type RunData struct {
 func JudgeStep(config scenario.Config, data RunData, step int64) StepSummary {
 	cutoff := WarmupCutoffMs(data.Load, config.Load.WarmupSeconds)
 	summary := SummarizeStep(StepInput{
-		Load: StepLines(data.Load, step, cutoff), Server: data.Server, Limits: config.Limits, CPUCount: data.CPUCount,
+		Scenario: config.Scenario, Load: StepLines(data.Load, step, cutoff), Server: data.Server,
+		Limits: config.Limits, CPUCount: data.CPUCount,
 	})
 	summary.Step = step
 	return summary

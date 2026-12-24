@@ -11,9 +11,6 @@ const STEP_SECONDS = 120;
 const STEP_COUNT_TARGET = 6;
 const RUNS_PER_COMBINATION = 3;
 const TIMELINE_INTERVAL_MS = 30_000;
-const STABILITY_INTERVAL_MS = 10_000;
-const STABILITY_SECONDS = 3600;
-const STABILITY_LOAD_FRACTION = 0.7;
 const TICKS_PER_SECOND = 20;
 const MIB = 1024 * 1024;
 const RTT_LIMIT_US = 100_000;
@@ -48,6 +45,9 @@ const BUILD_RANGES = {
   lua: { seconds: [90, 300], mib: [80, 150] },
   python: { seconds: [20, 60], mib: [130, 180] },
 };
+// Memory is unknown for this combination, to show "n/a" in the dashboard.
+const isMemoryUnknown = ({ lang, scenario }) => lang === "csharp" && scenario === "room";
+const memorySourceOf = (lang) => (lang === "lua" ? "process" : "cgroup");
 const LINUX_HOST = { os: "linux", arch: "amd64", cpu_count: 16 };
 const DARWIN_HOST = { os: "darwin", arch: "arm64", cpu_count: 10 };
 const SCENARIO_FACTOR = { echo: 1, room: 0.6 };
@@ -73,6 +73,17 @@ function niceUnit(value) {
   return Math.max(10, Math.round(value / magnitude / 0.5) * 0.5 * magnitude);
 }
 
+function buildMemoryFields(context, clients) {
+  if (isMemoryUnknown(context)) return { server_mem_peak_bytes: 0, server_mem_per_client_bytes: 0, mem_source: "" };
+  const { spec, idleBytes } = context;
+  const peakBytes = Math.round(idleBytes + spec.kibPerClient * 1024 * clients * jitter(0.02));
+  return {
+    server_mem_peak_bytes: peakBytes,
+    server_mem_per_client_bytes: Math.round((peakBytes - idleBytes) / clients),
+    mem_source: memorySourceOf(context.lang),
+  };
+}
+
 function buildStep(context, stepNumber, clients) {
   const { spec, trueCapacity, vcpu, scenario, p99Factor } = context;
   const load = clients / trueCapacity;
@@ -91,7 +102,7 @@ function buildStep(context, stepNumber, clients) {
     disconnects: Math.round(errors / 4),
     loadgen_cpu_percent: round(Math.min(60, 4 + 25 * load * jitter(0.05)), 1),
     server_cpu_percent: round(cpuPercent, 1),
-    server_mem_peak_bytes: Math.round((spec.idleMib + (spec.kibPerClient * clients) / 1024) * MIB * jitter(0.02)),
+    ...buildMemoryFields(context, clients),
     server_gc_pause_max_us: Math.round(spec.gcUs * (0.3 + load ** 3) * jitter(0.1)),
     passed,
     fail_reasons: passed ? "" : `p99 RTT ${(p99Us / 1000).toFixed(2)} ms above ${(RTT_LIMIT_US / 1000).toFixed(2)} ms`,
@@ -144,7 +155,8 @@ function specialCase(combination, runIndex) {
 
 function buildRun(combination, runIndex, runCounter) {
   const special = specialCase(combination, runIndex);
-  const context = { ...combination, trueCapacity: combination.baseCapacity, p99Factor: special.p99Factor };
+  const idleBytes = Math.round(combination.spec.idleMib * MIB * jitter(0.02));
+  const context = { ...combination, trueCapacity: combination.baseCapacity, p99Factor: special.p99Factor, idleBytes };
   const maxSteps = special.isLimitNotFound ? STEP_COUNT_TARGET - 1 : STEP_COUNT_TARGET * 2;
   const steps = buildSteps(context, { maxSteps });
   const passedSteps = steps.filter((step) => step.passed);
@@ -158,36 +170,12 @@ function buildRun(combination, runIndex, runCounter) {
     capacity_clients: passedSteps.length > 0 ? passedSteps[passedSteps.length - 1].clients : 0,
     host: special.isDarwin ? { os: "darwin", arch: "arm64", cpu_count: 10 } : { os: "linux", arch: "amd64", cpu_count: 16 },
     server_command: combination.spec.command,
+    server_mem_idle_bytes: isMemoryUnknown(combination) ? 0 : idleBytes,
     limits: { rtt_p99_us: RTT_LIMIT_US, error_rate: ERROR_RATE_LIMIT },
     steps, timeline: [],
   };
   if (runIndex === 1) run.timeline = buildTimeline(run, startMs);
   return run;
-}
-
-function buildStabilityRun(lang, leakMibPerSecond, runCounter) {
-  const combination = buildCombination(lang, "echo", "udp", 4);
-  const clients = Math.round(combination.baseCapacity * STABILITY_LOAD_FRACTION);
-  const context = { ...combination, trueCapacity: combination.baseCapacity, p99Factor: 1 };
-  const baseStep = buildStep(context, 1, clients);
-  const scale = STABILITY_SECONDS / STEP_SECONDS;
-  const step = { ...baseStep, seconds: STABILITY_SECONDS, packets_out: baseStep.packets_out * scale, packets_in: baseStep.packets_in * scale };
-  const startMs = FIRST_RUN_START_MS + runCounter * HOURS_BETWEEN_RUNS_MS;
-  const baseMemMib = step.server_mem_peak_bytes / MIB;
-  const timeline = [];
-  for (let at = STABILITY_INTERVAL_MS; at <= STABILITY_SECONDS * 1000; at += STABILITY_INTERVAL_MS) {
-    const common = { ts_ms: startMs + at, step: 1, clients, interval_ms: STABILITY_INTERVAL_MS };
-    const memMib = (baseMemMib + (leakMibPerSecond * at) / 1000) * jitter(0.005);
-    timeline.push({ ...common, source: "loadgen", packets_in: 0, packets_out: 0, errors: 0, cpu_usec: 0, mem_bytes: 0, rtt_p99_us: Math.round(step.rtt_p99_us * jitter(0.06)) });
-    timeline.push({ ...common, source: "server", packets_in: 0, packets_out: 0, errors: 0, cpu_usec: Math.round((step.server_cpu_percent / 100) * STABILITY_INTERVAL_MS * 1000), mem_bytes: Math.round(memMib * MIB), rtt_p99_us: 0 });
-  }
-  step.server_mem_peak_bytes = Math.max(...timeline.map((row) => row.mem_bytes));
-  return {
-    run_name: `${lang}-echo-udp-4vcpu-stability-1h`, started_at: new Date(startMs).toISOString(),
-    lang, scenario: "echo", transport: "udp", vcpu: 4, commit: "8d41e07", dirty: false, valid: true, limit_found: true,
-    capacity_clients: clients, host: { os: "linux", arch: "amd64", cpu_count: 16 }, server_command: combination.spec.command,
-    limits: { rtt_p99_us: RTT_LIMIT_US, error_rate: ERROR_RATE_LIMIT }, steps: [step], timeline,
-  };
 }
 
 function buildAllRuns() {
@@ -204,8 +192,6 @@ function buildAllRuns() {
       }
     }
   }
-  runs.push(buildStabilityRun("go", 0, runs.length));
-  runs.push(buildStabilityRun("csharp", 0.012, runs.length));
   return runs;
 }
 
@@ -234,7 +220,9 @@ function buildBuilds() {
   return builds;
 }
 
-const outputPath = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "data", "runs.json");
+const defaultPath = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "data", "runs.json");
+// SAMPLE_OUTPUT writes to another file: the default path can hold the real runs.json.
+const outputPath = process.env.SAMPLE_OUTPUT ?? defaultPath;
 mkdirSync(dirname(outputPath), { recursive: true });
 const file = { generated_at: GENERATED_AT, sample: true, runs: buildAllRuns(), builds: buildBuilds() };
 writeFileSync(outputPath, JSON.stringify(file));

@@ -107,3 +107,9 @@ thead th { background: var(--surface); position: sticky; top: 0; }
 .progress-warn .progress-summary, .progress-warn .progress-facts dt { color: inherit; }
 .progress-ok { border-left-color: var(--ok); }
 .progress-bad { border-left-color: var(--bad); }
+
+.memory-block dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; }
+.memory-block dt { color: var(--muted); }
+.memory-block dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+.run-cost { margin: 8px 0; font-weight: 600; }

@@ -1,5 +1,6 @@
 import { BuildTable } from "../components/BuildTable";
 import { CapacityBarChart } from "../components/CapacityBarChart";
+import { CapacityMemoryCharts } from "../components/CapacityMemoryCharts";
 import { CapacityTable } from "../components/CapacityTable";
 import { ExclusionNotice } from "../components/ExclusionNotice";
 import { FilterBar } from "../components/FilterBar";
@@ -35,15 +36,13 @@ export function OverviewView({ runs, builds, filters, filterState }: OverviewVie
         <>
           <CapacityBarChart summaries={model.summaries} />
           <CapacityTable summaries={model.summaries} />
+          <CapacityMemoryCharts memory={model.memory} />
         </>
       ) : (
         <EmptyNotice text={NO_MATCH_TEXT} />
       )}
       <BuildTable rows={buildRows} />
       {hasMatchingRuns && <RunListTable caption="All runs for these filters" runs={model.matchingRuns} />}
-      {model.stabilityRuns.length > 0 && (
-        <RunListTable caption="Stability runs (1 hour, AC12 and AC13)" runs={model.stabilityRuns} />
-      )}
     </section>
   );
 }

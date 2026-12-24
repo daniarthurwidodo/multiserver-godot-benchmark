@@ -133,3 +133,12 @@ describe("validateRunProgress", () => {
     expect(() => validateRunProgress({ ...makeProgress(), queue: { index: "x", total: 2 } })).toThrow(/queue\.index must be a finite number/);
   });
 });
+
+describe("progress memory", () => {
+  it("shows RAM only when the value is known", () => {
+    const withMemory = buildProgressModel(makeProgress({ server_mem_bytes: 129_236_992 }), "running", NOW_MS);
+    expect(withMemory?.memoryText).toBe("123.3 MiB");
+    expect(buildProgressModel(makeProgress({ server_mem_bytes: 0 }), "running", NOW_MS)?.memoryText).toBeNull();
+    expect(buildProgressModel(makeProgress(), "running", NOW_MS)?.memoryText).toBeNull();
+  });
+});

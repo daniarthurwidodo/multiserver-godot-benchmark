@@ -52,6 +52,7 @@ type progressFile struct {
 	ElapsedSeconds     float64        `json:"elapsed_seconds"`
 	LastP99Us          uint32         `json:"last_p99_us"`
 	Errors             uint64         `json:"errors"`
+	ServerMemBytes     uint64         `json:"server_mem_bytes"`
 	CapacityClients    int64          `json:"capacity_clients"`
 	Message            string         `json:"message"`
 	Queue              *progressQueue `json:"queue"`
@@ -66,6 +67,9 @@ type progressWriter struct {
 	startedAt     time.Time
 	stepStartedAt time.Time
 	hasWarned     bool
+	// runDir is the run folder: the newest server memory comes from its server metrics files.
+	runDir       string
+	hasWarnedMem bool
 }
 
 func newProgressWriter(path string, config scenario.Config, identity runIdentity) *progressWriter {
@@ -134,11 +138,36 @@ func (writer *progressWriter) StepStarted(step int64, clients int) {
 	writer.stepStartedAt = time.Now()
 }
 
+// SetRunDir tells the writer where the server metrics files are.
+func (writer *progressWriter) SetRunDir(dir string) {
+	writer.mutex.Lock()
+	defer writer.mutex.Unlock()
+	writer.runDir = dir
+}
+
+// readServerMemory updates the live server memory. A read error is logged once and keeps the last value.
+// It must run with the mutex held.
+func (writer *progressWriter) readServerMemory() {
+	if writer.path == "" || writer.runDir == "" {
+		return
+	}
+	memBytes, err := report.NewestServerMemory(writer.runDir)
+	if err != nil {
+		if !writer.hasWarnedMem {
+			writer.hasWarnedMem = true
+			slog.Warn("server memory not read for the progress file, the run goes on", "dir", writer.runDir, "error", err)
+		}
+		return
+	}
+	writer.current.ServerMemBytes = memBytes
+}
+
 // LineWritten records a load generator metrics line and writes the file.
 func (writer *progressWriter) LineWritten(line metrics.Line) {
 	writer.mutex.Lock()
 	defer writer.mutex.Unlock()
 	writer.current.Errors += line.Errors
+	writer.readServerMemory()
 	writer.current.LastP99Us = 0
 	if line.RTTUs != nil {
 		writer.current.LastP99Us = line.RTTUs.Quantile(progressP99Quantile)

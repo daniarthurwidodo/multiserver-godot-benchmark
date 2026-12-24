@@ -28,7 +28,7 @@ const (
 
 var progressFieldNames = []string{
 	"capacity_clients", "clients", "elapsed_seconds", "errors", "lang", "last_p99_us", "max_clients", "message",
-	"queue", "run_name", "scenario", "started_at", "state", "step", "step_elapsed_seconds", "step_seconds",
+	"queue", "run_name", "scenario", "server_mem_bytes", "started_at", "state", "step", "step_elapsed_seconds", "step_seconds",
 	"steps_planned", "transport", "updated_at", "vcpu",
 }
 
@@ -237,5 +237,42 @@ func TestStepsPlanned(t *testing.T) {
 		if got := stepsPlanned(tc.load); got != tc.want {
 			t.Errorf("%s: stepsPlanned = %d, want %d", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestProgressShowsNewestServerMemoryAndSurvivesMissingFile(t *testing.T) {
+	writer, path := newTestProgress(t)
+	runDir := t.TempDir()
+	writer.SetRunDir(runDir)
+
+	writer.LineWritten(metrics.Line{})
+	if file := readProgress(t, path); file.ServerMemBytes != 0 {
+		t.Fatalf("a missing server file must give 0, got %d", file.ServerMemBytes)
+	}
+
+	serverLine := `{"source":"server","mem_bytes":123456,"mem_source":"process"}` + "\n"
+	if err := os.WriteFile(filepath.Join(runDir, "server.jsonl"), []byte(serverLine), logFileMode); err != nil {
+		t.Fatal(err)
+	}
+	writer.LineWritten(metrics.Line{})
+
+	if file := readProgress(t, path); file.ServerMemBytes != 123456 {
+		t.Fatalf("server_mem_bytes %d, want 123456", file.ServerMemBytes)
+	}
+}
+
+func TestProgressReadErrorOfServerMemoryDoesNotStopTheRun(t *testing.T) {
+	writer, path := newTestProgress(t)
+	runDir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(runDir, "server.jsonl"), runDirMode); err != nil {
+		t.Fatal(err)
+	}
+	writer.SetRunDir(runDir)
+
+	writer.LineWritten(metrics.Line{Errors: testLineErrors})
+	writer.LineWritten(metrics.Line{})
+
+	if file := readProgress(t, path); file.Errors != testLineErrors || file.ServerMemBytes != 0 || !writer.hasWarnedMem {
+		t.Fatalf("the file must still be written with one warning, got %+v", file)
 	}
 }

@@ -11,7 +11,7 @@ import {
   TRANSPORT_LABELS,
 } from "./constants";
 import { languageLabel, vcpuLabel } from "./language";
-import { formatInteger, formatMs } from "./units";
+import { formatInteger, formatMibOrNa, formatMs, isKnownBytes, withUnit } from "./units";
 
 export type ProgressStatus = "none" | "running" | "stale" | "finished" | "failed";
 export type VisibleProgressStatus = Exclude<ProgressStatus, "none">;
@@ -115,6 +115,8 @@ export interface ProgressModel {
   elapsedText: string;
   lastP99Text: string;
   errorsText: string;
+  // Null when the writer sends no memory value.
+  memoryText: string | null;
   queueText: string | null;
 }
 
@@ -135,6 +137,7 @@ export function buildProgressModel(
     elapsedText: formatElapsed(progress.elapsed_seconds),
     lastP99Text: formatLastP99(progress.last_p99_us),
     errorsText: formatInteger(progress.errors),
+    memoryText: isKnownBytes(progress.server_mem_bytes) ? withUnit(formatMibOrNa(progress.server_mem_bytes), "MiB") : null,
     queueText: formatQueue(progress.queue),
   };
 }

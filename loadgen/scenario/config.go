@@ -38,9 +38,13 @@ type Load struct {
 	PayloadBytes  int `json:"payload_bytes"`
 }
 
+// Limits are the limits of a step. In the fighting scenario the "rtt" is the client-to-client delay of
+// relayed inputs: rtt_p99_us limits its p99. proc_p99_us (fighting only, 0 = no limit) limits the p99
+// of the server relay time (server_proc_us of the relayed inputs).
 type Limits struct {
 	RTTP99Us  uint32  `json:"rtt_p99_us"`
 	ErrorRate float64 `json:"error_rate"`
+	ProcP99Us uint32  `json:"proc_p99_us,omitempty"`
 }
 
 type Config struct {
@@ -89,15 +93,46 @@ func (config Config) Validate() error {
 	if err := config.Load.validate(); err != nil {
 		return err
 	}
-	return config.validateRoom()
+	return config.validateScenarioRules()
+}
+
+// validateScenarioRules checks the rules that only some scenarios have.
+func (config Config) validateScenarioRules() error {
+	scenarioID, _ := protocol.ParseScenario(config.Scenario)
+	if scenarioID != protocol.ScenarioFighting && config.Limits.ProcP99Us != 0 {
+		return errors.New("limits: proc_p99_us is only for the fighting scenario")
+	}
+	switch scenarioID {
+	case protocol.ScenarioRoom:
+		return config.validateRoom()
+	case protocol.ScenarioFighting:
+		return config.validateFighting()
+	}
+	return nil
+}
+
+// validateFighting checks that the clients are whole matches and that the frame rate is the tick rate.
+// The "clients" of a fighting scenario are players: a match has protocol.FightingPlayers of them.
+func (config Config) validateFighting() error {
+	load := config.Load
+	counts := []struct {
+		name  string
+		value int
+	}{{"start_clients", load.StartClients}, {"step_clients", load.StepClients}, {"max_clients", load.MaxClients}}
+	for _, count := range counts {
+		if count.value%protocol.FightingPlayers != 0 {
+			return fmt.Errorf("scenario %q counts players: %s %d must be a multiple of %d", config.Scenario, count.name, count.value, protocol.FightingPlayers)
+		}
+	}
+	if load.MsgPerSec != protocol.TickHz {
+		return fmt.Errorf("scenario %q sends one input for each frame: msg_per_sec must be %d, got %d", config.Scenario, protocol.TickHz, load.MsgPerSec)
+	}
+	return nil
 }
 
 // validateRoom checks the rules that only the room scenario has: it uses WebSocket
 // and every ping starts with the sender session.
 func (config Config) validateRoom() error {
-	if scenarioID, _ := protocol.ParseScenario(config.Scenario); scenarioID != protocol.ScenarioRoom {
-		return nil
-	}
 	if config.Transport != TransportWS {
 		return fmt.Errorf("scenario %q needs transport %q", config.Scenario, TransportWS)
 	}
