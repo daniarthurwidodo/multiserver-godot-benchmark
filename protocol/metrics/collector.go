@@ -36,6 +36,7 @@ type Line struct {
 	BytesIn        uint64   `json:"bytes_in"`
 	BytesOut       uint64   `json:"bytes_out"`
 	FanoutIn       uint64   `json:"fanout_in"`
+	Desyncs        uint64   `json:"desyncs"`
 	Errors         uint64   `json:"errors"`
 	Disconnects    uint64   `json:"disconnects"`
 	CPUUsec        uint64   `json:"cpu_usec"`
@@ -68,6 +69,7 @@ type Collector struct {
 	bytesIn     atomic.Uint64
 	bytesOut    atomic.Uint64
 	fanoutIn    atomic.Uint64
+	desyncs     atomic.Uint64
 	errors      atomic.Uint64
 	disconnects atomic.Uint64
 	rtt         Histogram
@@ -100,6 +102,9 @@ func (collector *Collector) AddPacketIn(byteCount int) {
 // AddFanoutIn counts a room message from another player. It is not a reply to a packet that this source sent.
 func (collector *Collector) AddFanoutIn() { collector.fanoutIn.Add(1) }
 
+// AddDesync counts a checksum or result mismatch between two players of a fighting match.
+func (collector *Collector) AddDesync() { collector.desyncs.Add(1) }
+
 func (collector *Collector) AddPacketOut(byteCount int) {
 	collector.packetsOut.Add(1)
 	collector.bytesOut.Add(uint64(byteCount))
@@ -123,6 +128,7 @@ func (collector *Collector) Flush() Line {
 		BytesIn:        collector.bytesIn.Swap(0),
 		BytesOut:       collector.bytesOut.Swap(0),
 		FanoutIn:       collector.fanoutIn.Swap(0),
+		Desyncs:        collector.desyncs.Swap(0),
 		Errors:         collector.errors.Swap(0),
 		Disconnects:    collector.disconnects.Swap(0),
 		CPUUsec:        sample.CPUUsec,

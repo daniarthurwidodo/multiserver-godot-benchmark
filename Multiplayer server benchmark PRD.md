@@ -533,6 +533,7 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 | T2.6 | Go passes the room E2E tests and a smoke run | Orchestrator | Done | `make check` and `make e2e` pass; room smoke run on Docker Desktop: 100 clients pass on 1 vCPU, 200 fail (the server CPU is at 100%) |
 | T2.7 | Echo and room servers in Java, Node.js, Rust, C#, Lua and Python | Language developers (6 in parallel) | Done | All six pass their unit tests in Docker and the full E2E suite (echo and room) against their image. The orchestrator re-ran the E2E suite for all seven images. |
 | T2.10 | Build time and image size (AC23): `bench build`, `builds` table, export, dashboard table | Load generator and frontend developers | Done | First measurements are in "Build results" below (Mac, Docker Desktop: development only) | Build time = wall time of a clean `docker build --no-cache`. Size = image size from `docker image inspect`. Measure on an idle machine, one language at a time. |
+| T2.11 | Live run progress: `bench run` writes `progress.json`; the dashboard shows it | Loadgen and dashboard agents | In progress | Loadgen part done (unit tests only). Not yet checked with a real run. |
 | T2.9 | Multi-process mode for Node.js, Lua and Python on 4 vCPU (and report merge of the process metrics files) | Orchestrator, then 3 language developers | In progress | SPEC section 6 "Several processes" and the report merge (`loadgen/report/merge.go`, tested) are done. The launchers in the three servers start after the single-process servers pass E2E. |
 | T2.8 | Baseline runs, 1 vCPU and 4 vCPU, seven languages | Orchestrator | To do | `make baselines` (42 scenario files from `scenarios/make_baselines.py`). Starts after T2.9. One run at a time. A Mac gives dev-only numbers. |
 
@@ -545,6 +546,19 @@ Decisions for the room scenario (written in `protocol/SPEC.md`): 50 players in a
 | M4 Racing | Car physics in Go; replay and state hashes; prediction and interpolation in the client; other six languages; runs (AC2, AC5, AC10, AC14) | To do |
 | M5 Battle royale | Movement, hits and zone in Go; interest management; client scene; other six languages; runs (AC2, AC5, AC11, AC14) | To do |
 | M6 Report | 1-hour runs and memory cycles; comparison; findings and limits; repeat one result from a clean copy (AC12, AC13, AC16, AC17) | To do |
+
+#### M3 tasks
+
+| ID | Task | Owner | Status | Notes |
+| --- | --- | --- | --- | --- |
+| T3.1 | Write the reliability and fighting rules, the constants and `desyncs` in the SPEC and `protocol/` | Orchestrator | Done | SPEC sections "Reliability" and "Fighting flow"; `fighting_players`, `tick_hz`, event kinds, `AddDesync` |
+| T3.2 | UDP reliability, matchmaking, input relay and checksums in the Go server | Go agent | In progress | Unit tests with a 5% loss fake (AC4) |
+| T3.3 | Fighting bots in the load generator (inputs 60 Hz, checksums, client-to-client delay, `proc_p99_us` limit, `desyncs` in the report and the merge) | Loadgen agent | In progress | Tested with fakes; real check needs T3.2 |
+| T3.4 | E2E tests: reliability under loss, match flow, checksums, results | Test writer | To do | Needs T3.2 |
+| T3.5 | The other six servers get reliability and fighting | Language agents | To do | After the Go server passes T3.4 |
+| T3.6 | Godot client: fighting scene with rollback, native and web | Godot agent | To do | AC5, AC14 |
+| T3.7 | Fighting runs on 1 vCPU and 4 vCPU (AC9) | Orchestrator | To do | One run at a time |
+
 
 ### Language status
 

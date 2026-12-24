@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { fetchRunsFile } from "../data/fetchRuns";
 import type { RunsFile } from "../data/types";
 
@@ -7,8 +7,16 @@ export type RunsState =
   | { status: "error"; message: string }
   | { status: "ready"; file: RunsFile };
 
-export function useRuns(): RunsState {
+export interface RunsResource {
+  state: RunsState;
+  reload: () => void;
+}
+
+export function useRuns(): RunsResource {
   const [state, setState] = useState<RunsState>({ status: "loading" });
+  const [reloadCount, setReloadCount] = useState(0);
+  // A reload keeps the old data on screen until the new file arrives: no loading flash.
+  const reload = useCallback(() => setReloadCount((count) => count + 1), []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -23,7 +31,7 @@ export function useRuns(): RunsState {
     }
     void load();
     return () => controller.abort();
-  }, []);
+  }, [reloadCount]);
 
-  return state;
+  return { state, reload };
 }

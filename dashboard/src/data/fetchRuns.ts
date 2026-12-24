@@ -8,7 +8,7 @@ const MISSING_FILE_HINT = "Run `make dashboard-data` to create it.";
 export async function fetchRunsFile(signal: AbortSignal): Promise<RunsFile> {
   let response: Response;
   try {
-    response = await fetch(RUNS_URL, { signal });
+    response = await fetch(RUNS_URL, { signal, cache: "no-store" });
   } catch (error) {
     if (signal.aborted) throw error;
     throw new Error(`Could not load ${RUNS_URL}: ${errorText(error)}`);

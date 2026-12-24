@@ -28,11 +28,11 @@ The constants are in `constants.json`. The test vectors are in `vectors/packets.
 | --- | --- | --- |
 | 1 | join | 1 byte: scenario ID |
 | 2 | welcome | Empty |
-| 3 | input | Defined in the fighting, racing and battle royale milestones |
+| 3 | input | Fighting: see "Fighting flow". Racing and battle royale: defined in their milestones |
 | 4 | snapshot | Defined in the racing and battle royale milestones |
-| 5 | event | Defined in the fighting milestone |
+| 5 | event | First payload byte = event kind (see "Fighting flow") |
 | 6 | ping | Any bytes (0 to 1,169). The echo and room broadcast scenarios use it. |
-| 7 | result | Defined in the fighting milestone |
+| 7 | result | See "Fighting flow" |
 
 ### Rules
 
@@ -46,7 +46,7 @@ The constants are in `constants.json`. The test vectors are in `vectors/packets.
 - The server accepts a packet with a session ID only when the session exists and the packet comes from the same remote address as the `join`.
 - The server accepts a `join` only when the scenario ID is the one that the server runs.
 - A client sends a `join` again every second until it gets a `welcome`. The server sends a `welcome` again for each `join` from the same address that has a session.
-- `seq` counts packets of one sender, from 1. `ack` and `ack_bits` are valid from the UDP reliability milestone (M3). Before M3, senders set them to 0 and receivers ignore them.
+- `seq` counts packets of one sender, from 1. `ack` and `ack_bits` follow the rules of "Reliability" below. Scenarios 1 and 2 (echo, room) do not use them: senders set them to 0 and receivers ignore them.
 - **Fragments:** v1 has no fragmentation. A game splits a large snapshot into separate snapshot messages. Each message carries a part index and a part count in its own payload. The flag bit 1 stays reserved.
 - WebSocket uses the same header. The reliability fields are redundant there. This keeps one codec in each language.
 
@@ -71,6 +71,35 @@ A room has at most `room_size` (50) players. The scenario uses WebSocket. The ru
 
 The server does not read the sender session. The server never sends a message to a player that is not in the room.
 Only the load generator and the Godot client write the sender session.
+
+### Reliability (UDP, from M3)
+
+Reliability applies to UDP only. On WebSocket the fields stay 0 and receivers ignore them (TCP is reliable).
+
+- Every packet of a sender has the next `seq` (1, 2, 3 ...), reliable or not. A resent packet keeps its `seq`.
+- Every packet carries `ack` = the highest `seq` that the sender received from the other side, and `ack_bits` (bit i = the sender received `ack − 1 − i`). `ack` is 0 before the first packet arrives.
+- A packet with flag `reliable` (bit 0) must arrive. The sender keeps it until a received `ack` or `ack_bits` covers its `seq`. It resends it every `retransmit_ms` (100 ms). After `retransmit_attempts` (20) resends without an ack, the sender ends the session (the server removes it; the client reports a disconnect).
+- The receiver delivers a reliable packet to the game once. It drops a packet that it saw before. It keeps the last 64 `seq` values of the sender for this check. A packet older than that window is a duplicate.
+- Delivery of reliable packets is not ordered. Each reliable message must make sense alone.
+- Acks travel in the headers of the packets that the receiver sends anyway (the fighting game sends inputs 60 times each second). If the receiver of a reliable packet has sent no packet for `ack_delay_ms` (20 ms), it sends an `event` of kind `ack` (reliable flag 0), which only carries the header fields.
+- The `join` is the one reliable message with its own rule (resend each second, see the rules above). A `welcome` is not reliable.
+- The metrics count a resent packet in `packets_out` and `bytes_out`. A dropped duplicate counts as nothing.
+
+### Fighting flow (scenario ID 3)
+
+Two players make one match. The simulation runs on the clients at `tick_hz` (60) frames each second. The server does not simulate. It relays inputs and compares checksums.
+
+1. Client sends `join` (payload = scenario ID 3). The server puts the player in the open match, in order of arrival. A match closes when it has `fighting_players` (2) players. A leaving player does not free its place.
+2. When the second player joined, the server sends to both an `event` of kind `match_start` (reliable): payload = kind u8 (1), slot u8 (0 for the first player, 1 for the second), seed u32. The seed is the match ID (a counter of the server, from 1) XOR the xorshift32 seed of `constants.json`. Both clients start frame 0 after they get this event.
+3. Each client sends one `input` packet for each frame (unreliable). Payload = `frame` u32 (the newest frame), `count` u8 (1 to `input_redundancy_max` = 4), then `count` × `buttons` u16. The buttons are for the frames `frame − count + 1` to `frame`. This repeats older inputs, so one lost packet does not lose an input.
+4. The server sends the `input` payload, unchanged, to the other player only. It copies `client_time`, sets `session` to the receiver and `server_proc_us` to the time from the socket read to this write. A client does not receive its own input. A packet whose payload is not valid (shorter than 7 bytes, `count` 0 or above 4, wrong length) is dropped and counts one error.
+5. Every `checksum_interval_frames` (60) frames, each client sends an `event` of kind `checksum` (reliable): kind u8 (2), frame u32, hash u32. The hash is FNV-1a 32 of the state at the end of that frame.
+6. The server keeps the first checksum of each frame. When the other player sends the checksum of the same frame, the server compares the two hashes. Equal: it forgets both. Different: it counts one `desyncs` and sends both players an `event` of kind `desync` (reliable): kind u8 (3), frame u32. It keeps at most 8 frames waiting for the second checksum, and drops the oldest.
+7. When the local simulation ends the match, the client sends a `result` (reliable): winner slot u8, final frame u32, final hash u32. When both results arrived, the server compares them. It sends both players a `result` (reliable): status u8 (0 = same, 1 = different), then the three fields of the first player's result. A difference counts one `desync`. After this the match is over. The players may leave.
+8. The load generator bots do not run the game. A bot sends inputs with buttons 0 for each frame, and a `checksum` with hash = FNV-1a 32 over the 8 bytes (seed u32, frame u32, both little-endian). Both bots of a match compute the same hash, so a real mismatch shows a server fault.
+9. The client-to-client delay is measured by the receiving bot: its clock now − `client_time` of the relayed input (both bots run in one process).
+
+Event kinds: 1 `match_start`, 2 `checksum`, 3 `desync`, 4 `ack`.
 
 ## 2. Fixed-point math (for the game milestones)
 
@@ -112,6 +141,7 @@ Only the load generator and the Godot client write the sender session.
 | clients | int | Gauge. Sessions on the server, running bots on the load generator. |
 | packets_in, packets_out, bytes_in, bytes_out | u64 | Counters |
 | fanout_in | u64 | Counter. Load generator only. Room messages from other players. These are not in `packets_in`. |
+| desyncs | u64 | Counter. Server only. Checksum or result mismatches (fighting). |
 | errors | u64 | Counter. Invalid packets and failed writes. |
 | disconnects | u64 | Counter. Closed or timed-out sessions. |
 | cpu_usec | u64 | CPU time in the interval |
@@ -121,6 +151,7 @@ Only the load generator and the Godot client write the sender session.
 | rtt_us | histogram | Load generator. Round-trip time. |
 | proc_us | histogram | Server. `server_proc_us` of each reply. |
 | tick_us | histogram | Server. Tick time (games with a tick) |
+| c2c_us | histogram | Load generator. Client-to-client delay of relayed inputs (fighting). |
 
 ## 5. Scenario file and load steps
 
@@ -130,7 +161,7 @@ A scenario file in `scenarios/` has these parts. Each part is one JSON object.
 - `targets`: list of server addresses. Client number N uses target `N mod length`. A server with 4 processes lists 4 ports. The load generator, not the server, picks the process.
 - `server`: `command` (list), `ready_url` (an HTTP address that answers 200 when the server is ready; the server has `/healthz`). Without `command`, the runner uses a server that already runs.
 - `load`: `start_clients`, `step_clients`, `max_clients`, `step_seconds`, `warmup_seconds`, `msg_per_sec`, `payload_bytes`
-- `limits`: `rtt_p99_us`, `error_rate`
+- `limits`: `rtt_p99_us`, `error_rate`, and for fighting `proc_p99_us` (the p99 of the server relay time; the step fails when `proc_us` p99 is above it)
 
 The runner starts with `start_clients`. After each step it adds `step_clients`. It stops at the first step that goes out of a limit, or at `max_clients`.
 The capacity is the last step that stayed in all limits.
@@ -149,7 +180,7 @@ Every server (all languages) follows these rules. The Go server is the reference
 
 ### Command line and image
 
-- The command line flags are: `-lang <label>` (default is the language), `-scenario echo|room` (default `echo`), `-udp <addr>` (default `:9000`), `-ws <addr>` (default `:9001`), `-metrics <file>` (default `server-metrics.jsonl`) and `-log-level debug|info|warn|error` (default `info`).
+- The command line flags are: `-lang <label>` (default is the language), `-scenario echo|room|fighting` (default `echo`), `-udp <addr>` (default `:9000`), `-ws <addr>` (default `:9001`), `-metrics <file>` (default `server-metrics.jsonl`) and `-log-level debug|info|warn|error` (default `info`).
 - An unknown scenario stops the server with exit code 1 and one `ERROR` log line.
 - The server stops on SIGTERM and SIGINT. It closes the sockets and the metrics file.
 - The Docker image is `mpbench-<language>-server`. The `ENTRYPOINT` is the server, so `docker run ... <image> -scenario echo -udp :9000 -ws :9001 -metrics /metrics/server.jsonl` works. Build the image from the repository root with `docker build -f servers/<language>/Dockerfile`. The image holds a release build.

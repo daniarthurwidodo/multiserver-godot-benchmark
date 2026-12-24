@@ -185,12 +185,12 @@ func scanRun(rows *sql.Rows) (ExportRun, int64, error) {
 	run.Host = ExportHost{OS: env.OS, Arch: env.Arch, CPUCount: env.CPUCount}
 	run.ServerCommand = append([]string{}, env.ServerCommand...)
 	run.Limits = ExportLimits{RTTP99Us: config.Limits.RTTP99Us, ErrorRate: config.Limits.ErrorRate}
-	run.VCPU = vcpuOf(env.ServerCommand)
+	run.VCPU = VCPUOf(env.ServerCommand)
 	return run, runID, nil
 }
 
-// vcpuOf reads the CPU size from a container command. It returns 0 when the command does not set one.
-func vcpuOf(command []string) int {
+// VCPUOf reads the CPU size from a container command. It returns 0 when the command does not set one.
+func VCPUOf(command []string) int {
 	for index, argument := range command {
 		if index+1 >= len(command) {
 			break

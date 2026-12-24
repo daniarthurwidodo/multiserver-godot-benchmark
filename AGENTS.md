@@ -35,6 +35,7 @@ Read these files first:
 | `make check` | Format check, `go vet`, unit tests, module boundary check |
 | `make build` | Build `bin/bench` and `bin/go-server` |
 | `make image` | Build the Go server Docker image |
+| `make verify` | Every check in one command: `make check`, the dashboard typecheck, tests and build, a build of all server images, and the E2E suite for every language. Run it on a quiet machine. |
 | `make e2e` | Build the image, then run the E2E tests in a fresh container for each test group |
 | `make bench SCENARIO=scenarios/echo-udp.json` | Run a scenario and make a report in `reports/` and `reports/benchmark.db` |
 | `make baselines PROFILE=dev FILTER=go-` | Write the 42 baseline scenario files (`scenarios/make_baselines.py`: 7 languages, echo UDP, echo WebSocket and room WebSocket, 1 and 4 vCPU) and run each one, one at a time. `FILTER` is a file name prefix. `PROFILE=full` uses 120 s steps. Only the orchestrator runs this. |

@@ -26,6 +26,8 @@ Results from a Mac are for development only. A valid benchmark needs Linux, rele
 3. Run `make bench SCENARIO=scenarios/echo-udp-smoke.json`. It runs a short ramp and writes a report.
 4. Open `reports/<run>/report.md`. The run is also stored in `reports/benchmark.db`.
 
+To run every check (Go checks, dashboard checks, all seven server images and their E2E tests), run `make verify`.
+
 If Docker gives a permission error, add `ENGINE=podman` to `make e2e` and `make image`.
 In a scenario file, change `docker` to `podman` in `server.command`.
 
@@ -33,6 +35,7 @@ In a scenario file, change `docker` to `podman` in `server.command`.
 
 1. Run `make dashboard-data`. It writes `dashboard/public/data/runs.json` from `reports/benchmark.db`.
 2. Run `make dashboard`. Open the URL that Vite prints.
+3. While `make baselines` or `bench run` runs, the dashboard shows the progress of the current run. This needs `make dashboard` (the dev server), not `npm run preview`.
 
 The dashboard leaves out runs that are invalid, dirty or not from Linux. A checkbox shows them.
 See `dashboard/README.md` for fake sample data.

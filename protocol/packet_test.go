@@ -112,15 +112,23 @@ func TestConstantsMatchJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	var constants struct {
-		Version      int              `json:"protocol_version"`
-		HeaderBytes  int              `json:"header_bytes"`
-		MaxPacket    int              `json:"max_packet_bytes"`
-		MessageTypes map[string]uint8 `json:"message_types"`
-		Flags        map[string]uint8 `json:"flags"`
-		Scenarios    map[string]uint8 `json:"scenarios"`
-		JoinPayload  int              `json:"join_payload_bytes"`
-		RoomSize     int              `json:"room_size"`
-		RoomSender   int              `json:"room_sender_bytes"`
+		Version                int              `json:"protocol_version"`
+		HeaderBytes            int              `json:"header_bytes"`
+		MaxPacket              int              `json:"max_packet_bytes"`
+		MessageTypes           map[string]uint8 `json:"message_types"`
+		Flags                  map[string]uint8 `json:"flags"`
+		Scenarios              map[string]uint8 `json:"scenarios"`
+		JoinPayload            int              `json:"join_payload_bytes"`
+		RoomSize               int              `json:"room_size"`
+		RoomSender             int              `json:"room_sender_bytes"`
+		FightingPlayers        int              `json:"fighting_players"`
+		TickHz                 int              `json:"tick_hz"`
+		InputRedundancyMax     int              `json:"input_redundancy_max"`
+		ChecksumIntervalFrames int              `json:"checksum_interval_frames"`
+		RetransmitMs           int              `json:"retransmit_ms"`
+		RetransmitAttempts     int              `json:"retransmit_attempts"`
+		AckDelayMs             int              `json:"ack_delay_ms"`
+		EventKinds             map[string]uint8 `json:"event_kinds"`
 	}
 	if err := json.Unmarshal(raw, &constants); err != nil {
 		t.Fatal(err)
@@ -129,6 +137,18 @@ func TestConstantsMatchJSON(t *testing.T) {
 		constants.MaxPacket != MaxPacketBytes || constants.JoinPayload != JoinPayloadBytes ||
 		constants.RoomSize != RoomSize || constants.RoomSender != RoomSenderBytes {
 		t.Fatalf("scalar constants differ from constants.json")
+	}
+	if constants.FightingPlayers != FightingPlayers || constants.TickHz != TickHz ||
+		constants.InputRedundancyMax != InputRedundancyMax || constants.ChecksumIntervalFrames != ChecksumIntervalFrames ||
+		constants.RetransmitMs != RetransmitMs || constants.RetransmitAttempts != RetransmitAttempts ||
+		constants.AckDelayMs != AckDelayMs {
+		t.Fatalf("fighting constants differ from constants.json")
+	}
+	eventKinds := map[string]EventKind{"match_start": EventMatchStart, "checksum": EventChecksum, "desync": EventDesync, "ack": EventAck}
+	for name, kind := range eventKinds {
+		if constants.EventKinds[name] != uint8(kind) {
+			t.Fatalf("event kind %s differs", name)
+		}
 	}
 	for value, name := range typeNames {
 		if constants.MessageTypes[name] != uint8(value) {

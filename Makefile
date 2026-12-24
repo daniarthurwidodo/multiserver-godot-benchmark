@@ -14,6 +14,7 @@ help:
 	@echo "make build-stats SERVER=go - clean image build of one server; saves build time and image size"
 	@echo "make build-stats-all - the same for every server that has a Dockerfile"
 	@echo "make baselines PROFILE=dev FILTER=go- - write the baseline scenarios and run each one, one at a time"
+	@echo "make verify - run every check: Go checks, dashboard checks, build all images, E2E for every language"
 	@echo "make dashboard-data - write dashboard/public/data/runs.json from reports/benchmark.db"
 	@echo "make dashboard      - start the dashboard (npm run dev)"
 
@@ -57,4 +58,18 @@ baseline-files:
 	python3 scenarios/make_baselines.py --profile $(PROFILE) --engine $(ENGINE)
 
 baselines: build baseline-files
-	for file in scenarios/baseline/$(FILTER)*.json; do ./bin/bench run $$file || echo "FAILED $$file"; done
+	files=$$(ls scenarios/baseline/$(FILTER)*.json); total=$$(echo "$$files" | wc -l | tr -d ' '); index=0; \
+	for file in $$files; do index=$$((index + 1)); \
+	MPBENCH_QUEUE=$$index/$$total ./bin/bench run $$file || echo "FAILED $$file"; \
+	./bin/bench export || echo "export failed"; done
+
+dashboard-check:
+	cd dashboard && npm install --no-audit --no-fund && npm run typecheck && npm test && npm run build
+
+images-all:
+	for server in $(SERVERS_WITH_DOCKERFILE); do $(ENGINE) build -f servers/$$server/Dockerfile -t mpbench-$$server-server . || exit 1; done
+
+e2e-all: images-all
+	for server in $(SERVERS_WITH_DOCKERFILE); do echo "E2E $$server"; E2E_IMAGE=mpbench-$$server-server E2E_CONTAINER_ENGINE=$(ENGINE) go test ./e2e/ -count=1 || exit 1; done
+
+verify: check dashboard-check e2e-all

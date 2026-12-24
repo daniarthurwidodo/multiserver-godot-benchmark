@@ -16,8 +16,8 @@ func TestVCPUOf(t *testing.T) {
 		{"no flag", []string{"docker", "run", "image"}, 0},
 	}
 	for _, testCase := range cases {
-		if got := vcpuOf(testCase.command); got != testCase.want {
-			t.Errorf("%s: vcpuOf = %d, want %d", testCase.name, got, testCase.want)
+		if got := VCPUOf(testCase.command); got != testCase.want {
+			t.Errorf("%s: VCPUOf = %d, want %d", testCase.name, got, testCase.want)
 		}
 	}
 }

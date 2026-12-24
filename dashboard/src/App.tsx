@@ -1,7 +1,10 @@
 import { Footer } from "./components/Footer";
 import { Nav } from "./components/Nav";
+import { RunProgressPanel } from "./components/RunProgressPanel";
 import { EmptyNotice, ErrorNotice, LoadingIndicator, SampleBanner } from "./components/Notices";
 import { useHashRoute } from "./hooks/useHashRoute";
+import { useProgress } from "./hooks/useProgress";
+import { useRefreshOnProgress } from "./hooks/useRefreshOnProgress";
 import { useRuns } from "./hooks/useRuns";
 import { EMPTY_STATE_TEXT } from "./logic/constants";
 import { DashboardView } from "./views/DashboardView";
@@ -9,8 +12,10 @@ import { DashboardView } from "./views/DashboardView";
 const APP_TITLE = "Multiplayer server benchmark";
 
 export function App() {
-  const state = useRuns();
+  const { state, reload } = useRuns();
   const route = useHashRoute();
+  const { progress, status, nowMs } = useProgress();
+  useRefreshOnProgress(progress, reload);
   const file = state.status === "ready" ? state.file : null;
 
   return (
@@ -22,6 +27,7 @@ export function App() {
       </header>
       {file?.sample && <SampleBanner />}
       <main id="main" tabIndex={-1}>
+        <RunProgressPanel progress={progress} status={status} nowMs={nowMs} />
         {state.status === "loading" && <LoadingIndicator />}
         {state.status === "error" && <ErrorNotice message={state.message} />}
         {file !== null && file.runs.length === 0 && <EmptyNotice text={EMPTY_STATE_TEXT} />}

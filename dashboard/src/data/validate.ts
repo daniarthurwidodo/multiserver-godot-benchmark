@@ -1,10 +1,11 @@
-import { BUILD_ENGINES, SCENARIOS, TIMELINE_SOURCES, TRANSPORTS, type RunsFile } from "./types";
+import { BUILD_ENGINES, PROGRESS_STATES, SCENARIOS, TIMELINE_SOURCES, TRANSPORTS, type RunProgress, type RunsFile } from "./types";
 
 export class DataValidationError extends Error {}
 
 type Check = (value: unknown, path: string) => void;
 
-const ROOT_PATH = "runs.json";
+const RUNS_FILE_NAME = "runs.json";
+const PROGRESS_FILE_NAME = "progress.json";
 
 function describe(value: unknown): string {
   if (value === undefined) return "a missing value";
@@ -15,7 +16,7 @@ function describe(value: unknown): string {
 
 function reject(path: string, expected: string, value: unknown): never {
   const location = path === "" ? "the file" : path;
-  throw new DataValidationError(`Invalid ${ROOT_PATH}: ${location} must be ${expected}, got ${describe(value)}`);
+  throw new DataValidationError(`${location} must be ${expected}, got ${describe(value)}`);
 }
 
 const childPath = (path: string, key: string): string => (path === "" ? key : `${path}.${key}`);
@@ -65,6 +66,12 @@ const optional =
   (check: Check): Check =>
   (value, path) => {
     if (value !== undefined) check(value, path);
+  };
+
+const nullable =
+  (check: Check): Check =>
+  (value, path) => {
+    if (value !== null) check(value, path);
   };
 
 const hostCheck = objectOf({ os: text, arch: text, cpu_count: finiteNumber });
@@ -142,8 +149,45 @@ const runsFileCheck = objectOf({
   builds: optional(arrayOf(buildCheck)),
 });
 
+function validateFile(check: Check, fileName: string, input: unknown): void {
+  try {
+    check(input, "");
+  } catch (error) {
+    if (!(error instanceof DataValidationError)) throw error;
+    throw new DataValidationError(`Invalid ${fileName}: ${error.message}`);
+  }
+}
+
 export function validateRunsFile(input: unknown): RunsFile {
-  runsFileCheck(input, "");
+  validateFile(runsFileCheck, RUNS_FILE_NAME, input);
   // The checks above prove the shape of every field.
   return input as RunsFile;
+}
+
+const progressCheck = objectOf({
+  updated_at: isoDate,
+  state: oneOf(PROGRESS_STATES),
+  run_name: text,
+  lang: text,
+  scenario: text,
+  transport: text,
+  vcpu: finiteNumber,
+  started_at: isoDate,
+  step: finiteNumber,
+  steps_planned: finiteNumber,
+  clients: finiteNumber,
+  max_clients: finiteNumber,
+  step_elapsed_seconds: finiteNumber,
+  step_seconds: finiteNumber,
+  elapsed_seconds: finiteNumber,
+  last_p99_us: finiteNumber,
+  errors: finiteNumber,
+  capacity_clients: optional(finiteNumber),
+  message: optional(text),
+  queue: optional(nullable(objectOf({ index: finiteNumber, total: finiteNumber }))),
+});
+
+export function validateRunProgress(input: unknown): RunProgress {
+  validateFile(progressCheck, PROGRESS_FILE_NAME, input);
+  return input as RunProgress;
 }

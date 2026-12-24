@@ -4,11 +4,13 @@
 export const SCENARIOS = ["echo", "room", "fighting", "racing", "battle_royale"] as const;
 export const TRANSPORTS = ["udp", "ws"] as const;
 export const BUILD_ENGINES = ["docker", "podman"] as const;
+export const PROGRESS_STATES = ["running", "finished", "failed"] as const;
 export const TIMELINE_SOURCES = ["loadgen", "server"] as const;
 
 export type Scenario = (typeof SCENARIOS)[number];
 export type Transport = (typeof TRANSPORTS)[number];
 export type BuildEngine = (typeof BUILD_ENGINES)[number];
+export type ProgressState = (typeof PROGRESS_STATES)[number];
 export type TimelineSource = (typeof TIMELINE_SOURCES)[number];
 
 export interface Host {
@@ -93,4 +95,35 @@ export interface RunsFile {
   runs: Run[];
   // Optional: files written before AC23 have no builds. Newest first within each language.
   builds?: Build[];
+}
+
+export interface RunQueue {
+  index: number;
+  total: number;
+}
+
+// Contract for public/data/progress.json, written by `bench run` each second.
+// scenario and transport stay plain strings: the file must show any run, also an unknown one.
+export interface RunProgress {
+  updated_at: string;
+  state: ProgressState;
+  run_name: string;
+  lang: string;
+  scenario: string;
+  transport: string;
+  vcpu: number;
+  started_at: string;
+  step: number;
+  steps_planned: number;
+  clients: number;
+  max_clients: number;
+  step_elapsed_seconds: number;
+  step_seconds: number;
+  elapsed_seconds: number;
+  last_p99_us: number;
+  errors: number;
+  // Optional: the writer may leave them out until the run ends.
+  capacity_clients?: number;
+  message?: string;
+  queue?: RunQueue | null;
 }

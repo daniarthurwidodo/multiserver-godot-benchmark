@@ -11,6 +11,30 @@ const (
 	RoomSize = 50
 	// RoomSenderBytes is the length of the sender session at the start of a room message.
 	RoomSenderBytes = 4
+	// FightingPlayers is the number of players in one fighting match.
+	FightingPlayers = 2
+	// TickHz is the frame rate of the fighting simulation on the clients.
+	TickHz = 60
+	// InputRedundancyMax is the highest number of frames in one input packet.
+	InputRedundancyMax = 4
+	// ChecksumIntervalFrames is the number of frames between two checksum events.
+	ChecksumIntervalFrames = 60
+	// RetransmitMs is the time before a reliable packet is sent again.
+	RetransmitMs = 100
+	// RetransmitAttempts is the number of resends before the session ends.
+	RetransmitAttempts = 20
+	// AckDelayMs is the time after which a receiver sends an ack event on its own.
+	AckDelayMs = 20
+)
+
+// EventKind is the first payload byte of an event packet.
+type EventKind uint8
+
+const (
+	EventMatchStart EventKind = 1
+	EventChecksum   EventKind = 2
+	EventDesync     EventKind = 3
+	EventAck        EventKind = 4
 )
 
 type MessageType uint8

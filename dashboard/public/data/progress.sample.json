@@ -1,0 +1,22 @@
+{
+  "updated_at": "2026-12-24T12:00:00Z",
+  "state": "running",
+  "run_name": "go-echo-udp-4vcpu-r1",
+  "lang": "go",
+  "scenario": "echo",
+  "transport": "udp",
+  "vcpu": 4,
+  "started_at": "2026-12-24T11:58:45Z",
+  "step": 3,
+  "steps_planned": 25,
+  "clients": 300,
+  "max_clients": 1000,
+  "step_elapsed_seconds": 7,
+  "step_seconds": 10,
+  "elapsed_seconds": 75,
+  "last_p99_us": 12345,
+  "errors": 0,
+  "capacity_clients": 0,
+  "message": "",
+  "queue": { "index": 5, "total": 42 }
+}

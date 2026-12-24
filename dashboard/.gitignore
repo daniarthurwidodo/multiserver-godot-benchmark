@@ -1,3 +1,5 @@
 node_modules
 dist
 public/data/runs.json
+public/data/progress.json
+public/data/progress.json.tmp
