@@ -52,6 +52,9 @@ const LINUX_HOST = { os: "linux", arch: "amd64", cpu_count: 16 };
 const DARWIN_HOST = { os: "darwin", arch: "arm64", cpu_count: 10 };
 const SCENARIO_FACTOR = { echo: 1, room: 0.6 };
 const TRANSPORT_FACTOR = { udp: 1, ws: 0.7 };
+// Bytes that the server sends to one client each second (UDP echo, and a 50-player room).
+const BYTES_OUT_PER_CLIENT = { echo: 1300, room: 60_000 };
+const BYTES_IN_PER_CLIENT = 1000;
 const SCENARIO_FANOUT = { echo: 1, room: 3 };
 
 function makeRandom(seed) {
@@ -104,6 +107,8 @@ function buildStep(context, stepNumber, clients) {
     server_cpu_percent: round(cpuPercent, 1),
     ...buildMemoryFields(context, clients),
     server_gc_pause_max_us: Math.round(spec.gcUs * (0.3 + load ** 3) * jitter(0.1)),
+    server_bytes_out_per_client_per_sec: Math.round(BYTES_OUT_PER_CLIENT[scenario] * jitter(0.03)),
+    server_bytes_in_per_client_per_sec: Math.round(BYTES_IN_PER_CLIENT * jitter(0.03)),
     passed,
     fail_reasons: passed ? "" : `p99 RTT ${(p99Us / 1000).toFixed(2)} ms above ${(RTT_LIMIT_US / 1000).toFixed(2)} ms`,
   };

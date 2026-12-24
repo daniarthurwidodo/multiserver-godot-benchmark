@@ -13,7 +13,14 @@
       "monthly_usd": 130.31,
       "status": "third-party",
       "source_url": "https://www.economize.cloud/resources/aws/pricing/ec2/c7i.xlarge/",
-      "note": "us-east-1, on demand, shared hardware (a vCPU is one hyper-thread)"
+      "note": "us-east-1, on demand, shared hardware (a vCPU is one hyper-thread)",
+      "egress": {
+        "included_gib": 100,
+        "usd_per_gib": 0.09,
+        "status": "third-party",
+        "source_url": "https://aws.amazon.com/ec2/pricing/on-demand/",
+        "note": "First 100 GB each month is free. $0.09 is the first tier (up to 10 TB). Larger volumes cost less, so this is an upper bound."
+      }
     },
     {
       "id": "digitalocean",
@@ -25,7 +32,14 @@
       "monthly_usd": 84,
       "status": "estimate",
       "source_url": "https://www.digitalocean.com/pricing/droplets",
-      "note": "Monthly price from third-party lists. Hourly is calculated (84 / 672 h), not published."
+      "note": "Monthly price from third-party lists. Hourly is calculated (84 / 672 h), not published.",
+      "egress": {
+        "included_gib": 5000,
+        "usd_per_gib": 0.01,
+        "status": "estimate",
+        "source_url": "https://docs.digitalocean.com/products/billing/bandwidth",
+        "note": "Transfer is pooled over all Droplets of the team. 5,000 GiB comes from a third-party list for this plan: check it. Overage is 0.01 USD per GiB."
+      }
     },
     {
       "id": "tencent",
@@ -37,7 +51,14 @@
       "monthly_usd": null,
       "status": "unknown",
       "source_url": "https://intl.cloud.tencent.com/document/product/213/2180",
-      "note": "No price found. Use the Tencent price calculator. Reference only: Standard 4 vCPU 16 GiB in Singapore is 0.254 USD per hour (not the same instance)."
+      "note": "No price found. Use the Tencent price calculator. Reference only: Standard 4 vCPU 16 GiB in Singapore is 0.254 USD per hour (not the same instance).",
+      "egress": {
+        "included_gib": 0,
+        "usd_per_gib": 0.075,
+        "status": "third-party",
+        "source_url": "https://intl.cloud.tencent.com/document/product/213/39743",
+        "note": "Pay by traffic, Virginia region. Hong Kong and Seoul cost 0.12. Real traffic can be 5 to 15 percent above the application data."
+      }
     }
   ],
   "benchmark_plan": {

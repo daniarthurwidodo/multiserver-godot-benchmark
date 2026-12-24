@@ -47,6 +47,9 @@ export interface Step {
   // Optional: files from before AC15 lack them. A value of 0 means unknown.
   server_mem_per_client_bytes?: number;
   mem_source?: MemSource;
+  // Optional: bytes that the server sends to and gets from one client each second. 0 = unknown.
+  server_bytes_out_per_client_per_sec?: number;
+  server_bytes_in_per_client_per_sec?: number;
   server_gc_pause_max_us: number;
   passed: boolean;
   fail_reasons: string;
@@ -141,6 +144,15 @@ export interface RunProgress {
 
 // Contract for public/data/prices.json. The owner edits this file by hand.
 // A price of null means "not set": never show it as 0.
+// Price of outbound traffic (egress). Inbound traffic is free. GB in the file means GiB.
+export interface EgressPrice {
+  included_gib: number;
+  usd_per_gib: number;
+  status: PriceStatus;
+  source_url: string;
+  note: string;
+}
+
 export interface CloudProvider {
   id: string;
   name: string;
@@ -152,6 +164,8 @@ export interface CloudProvider {
   status: PriceStatus;
   source_url: string;
   note: string;
+  // Optional: a provider without it shows bandwidth as n/a.
+  egress?: EgressPrice;
 }
 
 export interface BenchmarkPlan {

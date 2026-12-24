@@ -95,6 +95,8 @@ const stepCheck = objectOf({
   server_cpu_percent: finiteNumber,
   server_mem_peak_bytes: finiteNumber,
   server_mem_per_client_bytes: optional(finiteNumber),
+  server_bytes_out_per_client_per_sec: optional(finiteNumber),
+  server_bytes_in_per_client_per_sec: optional(finiteNumber),
   mem_source: optional(oneOf(MEM_SOURCES)),
   server_gc_pause_max_us: finiteNumber,
   passed: flag,
@@ -208,6 +210,15 @@ const providerCheck = objectOf({
   status: oneOf(PRICE_STATUSES),
   source_url: text,
   note: text,
+  egress: optional(
+    objectOf({
+      included_gib: finiteNumber,
+      usd_per_gib: finiteNumber,
+      status: oneOf(PRICE_STATUSES),
+      source_url: text,
+      note: text,
+    }),
+  ),
 });
 
 const pricesCheck = objectOf({

@@ -15,6 +15,7 @@ export const MICROSECONDS_PER_SECOND = 1_000_000;
 export const MILLISECONDS_PER_MINUTE = 60_000;
 export const BYTES_PER_KIB = 1024;
 export const BYTES_PER_MIB = 1024 * 1024;
+export const BYTES_PER_GIB = 1024 ** 3;
 export const PERCENT_FACTOR = 100;
 
 export const MS_DECIMALS = 2;
@@ -33,8 +34,10 @@ export const COST_TRANSPORT: Transport = "udp";
 export const COST_VCPU = 4;
 export const COST_PLAYERS_UNIT = 1000;
 export const MONEY_DECIMALS = 2;
-export const HOURLY_MONEY_DECIMALS = 4;
+export const UNIT_PRICE_DECIMALS = 4;
 export const PRICE_NOT_SET_TEXT = "price not set";
+export const BANDWIDTH_NOTE =
+  "Bandwidth counts only data that the server sends to the internet. Echo traffic is small: games with broadcast (room) send much more. The benchmark itself runs on a private network in one region: no internet traffic. GB means GiB (1024^3 bytes).";
 export const COST_DISCLAIMER = "Estimate. One server instance. Mac and Docker Desktop runs are for development only.";
 export const NO_PRICES_TEXT = "No prices.json found. Add public/data/prices.json to see the cost views.";
 export const NOT_AVAILABLE_TEXT = "n/a";

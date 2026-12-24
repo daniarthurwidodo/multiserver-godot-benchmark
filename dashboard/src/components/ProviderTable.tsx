@@ -1,5 +1,5 @@
 import type { PricesFile } from "../data/types";
-import { HOURLY_MONEY_DECIMALS, PRICE_NOT_SET_TEXT } from "../logic/constants";
+import { UNIT_PRICE_DECIMALS, PRICE_NOT_SET_TEXT } from "../logic/constants";
 import { safeHttpUrl } from "../logic/cost";
 import { formatMoney } from "../logic/units";
 import { PriceStatusBadge } from "./StatusBadge";
@@ -39,7 +39,7 @@ export function ProviderTable({ prices }: { prices: PricesFile }) {
               <tr key={provider.id}>
                 <th scope="row">{provider.name}</th>
                 <td>{provider.instance}, {provider.vcpu} vCPU, {provider.ram_gib} GiB</td>
-                <td className="num"><PriceCell amount={provider.hourly_usd} suffix="hour" prices={prices} decimals={HOURLY_MONEY_DECIMALS} /></td>
+                <td className="num"><PriceCell amount={provider.hourly_usd} suffix="hour" prices={prices} decimals={UNIT_PRICE_DECIMALS} /></td>
                 <td className="num"><PriceCell amount={provider.monthly_usd} suffix="month" prices={prices} /></td>
                 <td><PriceStatusBadge status={provider.status} /></td>
                 <td>{provider.note}</td>

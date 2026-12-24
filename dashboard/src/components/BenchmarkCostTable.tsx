@@ -1,6 +1,6 @@
 import type { PricesFile } from "../data/types";
 import type { BenchmarkCostRow } from "../logic/cost";
-import { HOURLY_MONEY_DECIMALS } from "../logic/constants";
+import { UNIT_PRICE_DECIMALS } from "../logic/constants";
 import { formatMoney } from "../logic/units";
 
 interface BenchmarkCostTableProps {
@@ -30,7 +30,7 @@ export function BenchmarkCostTable({ rows, prices }: BenchmarkCostTableProps) {
           {rows.map((row) => (
             <tr key={row.providerId}>
               <th scope="row">{row.providerName}</th>
-              <td className="num">{money(row.hourlyUsd, HOURLY_MONEY_DECIMALS)}</td>
+              <td className="num">{money(row.hourlyUsd, UNIT_PRICE_DECIMALS)}</td>
               <td className="num">{money(row.low)}</td>
               <td className="num">{money(row.mid)}</td>
               <td className="num">{money(row.high)}</td>
